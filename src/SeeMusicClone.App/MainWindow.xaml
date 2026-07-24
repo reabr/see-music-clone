@@ -295,11 +295,11 @@
                                    Style="{StaticResource SectionLabel}"
                                    Margin="4,0,8,0"/>
                         <ProgressBar Minimum="0"
-                                     Maximum="1"
-                                     Value="{Binding InputLevel}"
-                                     Width="64"
-                                     Height="9"
-                                     VerticalAlignment="Center"/>
+             Maximum="1"
+             Value="{Binding InputLevel, Mode=OneWay}"
+             Width="64"
+             Height="9"
+             VerticalAlignment="Center"/>
                     </StackPanel>
                 </WrapPanel>
             </Grid>
