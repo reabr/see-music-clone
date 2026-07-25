@@ -2,6 +2,9 @@ using System.Windows;
 using System.Windows.Media;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
+using Color = System.Windows.Media.Color;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
 
 namespace SeeMusicClone.App.Controls;
 
@@ -25,6 +28,14 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(NoteSpeed), typeof(double), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(140.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty LeftHandColorProperty = DependencyProperty.Register(
+        nameof(LeftHandColor), typeof(Color), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(Color.FromRgb(79, 195, 247), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty RightHandColorProperty = DependencyProperty.Register(
+        nameof(RightHandColor), typeof(Color), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(Color.FromRgb(255, 138, 101), FrameworkPropertyMetadataOptions.AffectsRender));
+
     public IReadOnlyList<PianoNote> Notes
     {
         get => (IReadOnlyList<PianoNote>)GetValue(NotesProperty);
@@ -42,6 +53,18 @@ public sealed class FallingNotesControl : FrameworkElement
     {
         get => (double)GetValue(NoteSpeedProperty);
         set => SetValue(NoteSpeedProperty, value);
+    }
+
+    public Color LeftHandColor
+    {
+        get => (Color)GetValue(LeftHandColorProperty);
+        set => SetValue(LeftHandColorProperty, value);
+    }
+
+    public Color RightHandColor
+    {
+        get => (Color)GetValue(RightHandColorProperty);
+        set => SetValue(RightHandColorProperty, value);
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -66,7 +89,10 @@ public sealed class FallingNotesControl : FrameworkElement
             if (bottomY < 0 || topY > height) continue;
             if (!keyByNote.TryGetValue(note.NoteNumber, out var key)) continue;
 
-            var noteColor = NoteColorPalette.GetRgb(note.NoteNumber);
+            var noteColor = NoteColorPalette.GetRgb(
+                note.NoteNumber,
+                (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
+                (RightHandColor.R, RightHandColor.G, RightHandColor.B));
             var baseColor = Color.FromRgb(noteColor.R, noteColor.G, noteColor.B);
 
             double noteY = Math.Max(0, topY);

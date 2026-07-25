@@ -8,10 +8,12 @@ public sealed class AudioNoteDetector : IDisposable
     private const int SampleRate = 44100;
     private const int FrameSize = 4096;
     private const int BytesPerSample = 2;
-    private static readonly TimeSpan DetectionInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan DetectionInterval = TimeSpan.FromMilliseconds(30);
+    private static readonly TimeSpan PendingOnsetTimeout = TimeSpan.FromMilliseconds(180);
 
     private readonly PitchDetector _pitchDetector = new(SampleRate);
-    private readonly PitchTracker _pitchTracker = new();
+    private readonly PitchTracker _pitchTracker = new(requiredConfirmations: 1, holdDuration: TimeSpan.FromMilliseconds(250));
+    private readonly NoteOnsetDetector _onsetDetector = new();
     private readonly float[] _sampleFrame = new float[FrameSize];
     private readonly object _syncRoot = new();
 
@@ -19,7 +21,10 @@ public sealed class AudioNoteDetector : IDisposable
     private int _writeIndex;
     private int _samplesWritten;
     private DateTime _lastDetectionUtc = DateTime.MinValue;
+    private DateTime? _pendingOnsetUtc;
     private bool _disposed;
+
+    public TimeSpan InputLatency { get; set; } = TimeSpan.FromMilliseconds(90);
 
     public event EventHandler<AudioPitchDetectedEventArgs>? PitchDetected;
     public event EventHandler<AudioCaptureStoppedEventArgs>? CaptureStopped;
@@ -104,22 +109,29 @@ public sealed class AudioNoteDetector : IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         var shouldDetect = false;
+        var nowUtc = DateTime.UtcNow;
+        var incomingSamples = new float[e.BytesRecorded / BytesPerSample];
 
         lock (_syncRoot)
         {
             if (!ReferenceEquals(sender, _waveIn))
                 return;
 
+            var sampleIndex = 0;
             for (var i = 0; i + 1 < e.BytesRecorded; i += BytesPerSample)
             {
                 var sample = BitConverter.ToInt16(e.Buffer, i) / 32768f;
+                incomingSamples[sampleIndex++] = sample;
                 _sampleFrame[_writeIndex] = sample;
                 _writeIndex = (_writeIndex + 1) % _sampleFrame.Length;
                 _samplesWritten = Math.Min(FrameSize, _samplesWritten + 1);
             }
 
+            if (_onsetDetector.Update(incomingSamples, nowUtc))
+                _pendingOnsetUtc = nowUtc;
+
             shouldDetect = _samplesWritten >= FrameSize &&
-                           DateTime.UtcNow - _lastDetectionUtc >= DetectionInterval;
+                           nowUtc - _lastDetectionUtc >= DetectionInterval;
         }
 
         if (!shouldDetect)
@@ -132,22 +144,38 @@ public sealed class AudioNoteDetector : IDisposable
             var tailLength = FrameSize - _writeIndex;
             Array.Copy(_sampleFrame, _writeIndex, orderedFrame, 0, tailLength);
             Array.Copy(_sampleFrame, 0, orderedFrame, tailLength, _writeIndex);
-            _lastDetectionUtc = DateTime.UtcNow;
+            _lastDetectionUtc = nowUtc;
         }
 
         var rawPitch = _pitchDetector.DetectPitch(orderedFrame);
         var inputLevel = CalculateRms(orderedFrame);
         PitchDetectionResult? trackedPitch;
+        var isOnset = false;
+        var inputLatency = InputLatency;
 
         lock (_syncRoot)
         {
             if (!ReferenceEquals(sender, _waveIn))
                 return;
 
-            trackedPitch = _pitchTracker.Update(rawPitch, DateTime.UtcNow);
+            trackedPitch = _pitchTracker.Update(rawPitch, nowUtc);
+
+            if (_pendingOnsetUtc != null)
+            {
+                var pendingAge = nowUtc - _pendingOnsetUtc.Value;
+                if (rawPitch != null && pendingAge <= PendingOnsetTimeout)
+                {
+                    isOnset = true;
+                    _pendingOnsetUtc = null;
+                }
+                else if (pendingAge > PendingOnsetTimeout)
+                {
+                    _pendingOnsetUtc = null;
+                }
+            }
         }
 
-        PitchDetected?.Invoke(this, new AudioPitchDetectedEventArgs(trackedPitch, inputLevel));
+        PitchDetected?.Invoke(this, new AudioPitchDetectedEventArgs(trackedPitch, inputLevel, isOnset, inputLatency));
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -174,7 +202,9 @@ public sealed class AudioNoteDetector : IDisposable
         _writeIndex = 0;
         _samplesWritten = 0;
         _lastDetectionUtc = DateTime.MinValue;
+        _pendingOnsetUtc = null;
         _pitchTracker.Reset();
+        _onsetDetector.Reset();
     }
 
     private static double CalculateRms(IReadOnlyList<float> samples)

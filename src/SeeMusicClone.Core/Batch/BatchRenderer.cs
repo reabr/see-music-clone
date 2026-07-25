@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SkiaSharp;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Rendering;
 
@@ -109,7 +110,9 @@ public sealed class BatchRenderer
         var song = MidiLoader.Load(midiPath);
         var renderer = new FrameRenderer(options.Width, options.Height)
         {
-            NoteSpeedPixelsPerSecond = options.NoteSpeedPixelsPerSecond
+            NoteSpeedPixelsPerSecond = options.NoteSpeedPixelsPerSecond,
+            LeftHandColor = new SKColor(options.LeftHandColor.R, options.LeftHandColor.G, options.LeftHandColor.B),
+            RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B)
         };
 
         var outputFolder = Path.GetDirectoryName(outputPath);

@@ -1,3 +1,5 @@
+using SeeMusicClone.Core.Rendering;
+
 namespace SeeMusicClone.Core.Batch;
 
 public sealed class BatchRenderOptions
@@ -7,6 +9,8 @@ public sealed class BatchRenderOptions
     public int Fps { get; set; } = 30;
     public double NoteSpeedPixelsPerSecond { get; set; } = 220;
     public string OutputFolder { get; set; } = string.Empty;
+    public (byte R, byte G, byte B) LeftHandColor { get; set; } = NoteColorPalette.DefaultLeftHandColor;
+    public (byte R, byte G, byte B) RightHandColor { get; set; } = NoteColorPalette.DefaultRightHandColor;
 
     /// <summary>Full path to ffmpeg.exe. If null, assumes "ffmpeg" is on PATH.</summary>
     public string? FfmpegPath { get; set; }

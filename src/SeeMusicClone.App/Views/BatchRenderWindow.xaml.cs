@@ -1,6 +1,7 @@
 using System.Windows;
 using Microsoft.Win32;
 using SeeMusicClone.Core.Batch;
+using MessageBox = System.Windows.MessageBox;
 
 namespace SeeMusicClone.App.Views;
 

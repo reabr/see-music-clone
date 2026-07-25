@@ -9,6 +9,8 @@ public sealed class FrameRenderer
     public int Height { get; }
     public double NoteSpeedPixelsPerSecond { get; set; } = 140; // how fast notes fall
     public double KeyboardHeight { get; set; }
+    public SKColor LeftHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultLeftHandColor);
+    public SKColor RightHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultRightHandColor);
 
     private static readonly SKColor BackgroundColor = new(18, 18, 24);
     private static readonly SKColor WhiteKeyColor = new(250, 250, 250);
@@ -32,7 +34,7 @@ public sealed class FrameRenderer
         var keys = PianoLayout.Compute(Width, KeyboardHeight);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(notes);
-        var activeNotes = ActiveNoteCalculator.GetActiveNotes(notes, timeSeconds, NoteSpeedPixelsPerSecond, fallAreaHeight);
+        var activeKeyStates = ActiveNoteCalculator.GetActiveKeyStates(notes, timeSeconds);
 
         using (var paint = new SKPaint { IsAntialias = true })
         {
@@ -82,19 +84,29 @@ public sealed class FrameRenderer
             double keyboardTop = fallAreaHeight;
             foreach (var key in keys.Where(k => !k.IsBlack))
             {
-                paint.Color = activeNotes.Contains(key.NoteNumber) ? GetNoteColor(key.NoteNumber) : WhiteKeyColor;
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyboardTop, (float)(key.X + key.Width - 1), (float)Height), paint);
+                activeKeyStates.TryGetValue(key.NoteNumber, out var state);
+                var offset = GetPressOffset(state);
+                var keyTop = keyboardTop + offset;
+                DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width - 1, Height - keyTop, state, 6);
+
+                paint.Color = state == null ? WhiteKeyColor : Blend(WhiteKeyColor, GetNoteColor(key.NoteNumber), 0.52 * state.GlowAmount);
+                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
 
                 paint.Color = new SKColor(180, 180, 180);
                 paint.Style = SKPaintStyle.Stroke;
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyboardTop, (float)(key.X + key.Width - 1), (float)Height), paint);
+                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
                 paint.Style = SKPaintStyle.Fill;
             }
 
             foreach (var key in keys.Where(k => k.IsBlack))
             {
-                paint.Color = activeNotes.Contains(key.NoteNumber) ? GetNoteColor(key.NoteNumber) : BlackKeyColor;
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyboardTop, (float)(key.X + key.Width), (float)(keyboardTop + key.Height)), paint);
+                activeKeyStates.TryGetValue(key.NoteNumber, out var state);
+                var offset = GetPressOffset(state);
+                var keyTop = keyboardTop + offset;
+                DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width, key.Height, state, 5);
+
+                paint.Color = state == null ? BlackKeyColor : Blend(BlackKeyColor, GetNoteColor(key.NoteNumber), 0.72 * state.GlowAmount);
+                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width), (float)(keyTop + key.Height)), paint);
             }
         }
 
@@ -106,9 +118,56 @@ public sealed class FrameRenderer
         return bytes;
     }
 
-    private static SKColor GetNoteColor(int noteNumber)
+    private SKColor GetNoteColor(int noteNumber)
     {
-        var color = NoteColorPalette.GetRgb(noteNumber);
+        var color = NoteColorPalette.GetRgb(
+            noteNumber,
+            (LeftHandColor.Red, LeftHandColor.Green, LeftHandColor.Blue),
+            (RightHandColor.Red, RightHandColor.Green, RightHandColor.Blue));
+        return new SKColor(color.R, color.G, color.B);
+    }
+
+    private static float GetPressOffset(ActiveKeyState? state)
+    {
+        return state == null ? 0 : (float)(5.0 * state.PressAmount);
+    }
+
+    private void DrawKeyGlow(
+        SKCanvas canvas,
+        SKPaint paint,
+        double x,
+        double y,
+        double width,
+        double height,
+        ActiveKeyState? state,
+        float cornerRadius)
+    {
+        if (state == null || state.GlowAmount <= 0)
+            return;
+
+        var color = state.IsRightHand ? RightHandColor : LeftHandColor;
+        paint.Color = color.WithAlpha((byte)(120 * state.GlowAmount));
+        var spread = 4 + 4 * state.GlowAmount;
+        var rect = new SKRect(
+            (float)(x - spread),
+            (float)(y - spread),
+            (float)(x + width + spread),
+            (float)(y + height + spread));
+        canvas.DrawRoundRect(rect, cornerRadius, cornerRadius, paint);
+    }
+
+    private static SKColor Blend(SKColor from, SKColor to, double amount)
+    {
+        amount = Math.Clamp(amount, 0.0, 1.0);
+        var inverse = 1.0 - amount;
+        return new SKColor(
+            (byte)(from.Red * inverse + to.Red * amount),
+            (byte)(from.Green * inverse + to.Green * amount),
+            (byte)(from.Blue * inverse + to.Blue * amount));
+    }
+
+    private static SKColor ToSkColor((byte R, byte G, byte B) color)
+    {
         return new SKColor(color.R, color.G, color.B);
     }
 }

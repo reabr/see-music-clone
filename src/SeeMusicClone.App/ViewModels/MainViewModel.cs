@@ -1,7 +1,10 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using SeeMusicClone.App.Services;
@@ -10,6 +13,16 @@ using SeeMusicClone.Core.Audio;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Playback;
+using SeeMusicClone.Core.Rendering;
+using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
+using Application = System.Windows.Application;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
+using MessageBox = System.Windows.MessageBox;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
+using SolidColorBrush = System.Windows.Media.SolidColorBrush;
 
 namespace SeeMusicClone.App.ViewModels;
 
@@ -18,6 +31,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly PlaybackController _playback = new();
     private readonly AudioNoteDetector _audioNoteDetector = new();
     private readonly DispatcherTimer _uiTimer;
+    private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
 
     private MidiSong? _song;
@@ -164,6 +178,92 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<PianoNote> Notes => Song?.Notes ?? Array.Empty<PianoNote>();
 
+    private Color _leftHandColor = ToColor(NoteColorPalette.DefaultLeftHandColor);
+    public Color LeftHandColor
+    {
+        get => _leftHandColor;
+        set
+        {
+            if (SetField(ref _leftHandColor, value))
+            {
+                OnPropertyChanged(nameof(LeftHandColorBrush));
+                OnPropertyChanged(nameof(LeftHandColorHex));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public Brush LeftHandColorBrush => CreateBrush(LeftHandColor);
+    public string LeftHandColorHex => ToHex(LeftHandColor);
+
+    private Color _rightHandColor = ToColor(NoteColorPalette.DefaultRightHandColor);
+    public Color RightHandColor
+    {
+        get => _rightHandColor;
+        set
+        {
+            if (SetField(ref _rightHandColor, value))
+            {
+                OnPropertyChanged(nameof(RightHandColorBrush));
+                OnPropertyChanged(nameof(RightHandColorHex));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public Brush RightHandColorBrush => CreateBrush(RightHandColor);
+    public string RightHandColorHex => ToHex(RightHandColor);
+
+    private double _pitchToleranceCents = 35;
+    public double PitchToleranceCents
+    {
+        get => _pitchToleranceCents;
+        set
+        {
+            if (SetField(ref _pitchToleranceCents, value))
+                OnPropertyChanged(nameof(PitchToleranceDisplay));
+        }
+    }
+
+    public string PitchToleranceDisplay => $"{PitchToleranceCents:0} cents";
+
+    private double _timingToleranceMs = 140;
+    public double TimingToleranceMs
+    {
+        get => _timingToleranceMs;
+        set
+        {
+            if (SetField(ref _timingToleranceMs, value))
+                OnPropertyChanged(nameof(TimingToleranceDisplay));
+        }
+    }
+
+    public string TimingToleranceDisplay => $"{TimingToleranceMs:0} ms";
+
+    private double _audioInputLatencyMs = 90;
+    public double AudioInputLatencyMs
+    {
+        get => _audioInputLatencyMs;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 300);
+            if (SetField(ref _audioInputLatencyMs, clamped))
+            {
+                _audioNoteDetector.InputLatency = TimeSpan.FromMilliseconds(clamped);
+                OnPropertyChanged(nameof(AudioInputLatencyDisplay));
+            }
+        }
+    }
+
+    public string AudioInputLatencyDisplay => $"{AudioInputLatencyMs:0} ms";
+
+    private string _matchDebugDisplay = "--";
+    public string MatchDebugDisplay
+    {
+        get => _matchDebugDisplay;
+        private set => SetField(ref _matchDebugDisplay, value);
+    }
+
     private bool _isAnalyzingAudio;
     public bool IsAnalyzingAudio
     {
@@ -190,11 +290,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand OpenBatchRenderCommand { get; }
     public RelayCommand ToggleAudioDetectionCommand { get; }
     public RelayCommand RefreshAudioDevicesCommand { get; }
+    public RelayCommand PickLeftHandColorCommand { get; }
+    public RelayCommand PickRightHandColorCommand { get; }
 
     public event EventHandler? TimeAdvanced;
 
     public MainViewModel()
     {
+        LoadUserSettings();
+
         OpenFileCommand = new RelayCommand(_ => OpenFile());
         PlayPauseCommand = new RelayCommand(_ => TogglePlayPause(), _ => Song != null && !IsAnalyzingAudio);
         StopCommand = new RelayCommand(_ => StopPlayback(), _ => Song != null && !IsAnalyzingAudio);
@@ -212,6 +316,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RefreshAudioDevicesCommand = new RelayCommand(
             _ => RefreshAudioInputDevices(),
             _ => !IsListeningForAudio && !IsAnalyzingAudio);
+        PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
+        PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
 
         RefreshAudioInputDevices();
 
@@ -288,10 +394,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             DetectedPitch = e.Pitch;
             InputLevel = Math.Clamp(e.InputLevel * 4.0, 0.0, 1.0);
+            MatchDebugDisplay = e.IsOnset && e.Pitch != null
+                ? MatchDetectedOnset(e.Pitch, e.InputLatency.TotalSeconds)
+                : GetRealtimeDebugText(e.Pitch);
 
             if (IsListeningForAudio && e.Pitch != null)
             {
-                StatusText = $"Detected {e.Pitch.NoteName}: {DetectedTuningDisplay.ToLowerInvariant()} " +
+                var triggerText = e.IsOnset ? "onset" : "sustain";
+                StatusText = $"Detected {e.Pitch.NoteName} {triggerText}: {DetectedTuningDisplay.ToLowerInvariant()} " +
                              $"({e.Pitch.CentsOffset:+0;-0;0} cents).";
             }
         });
@@ -304,6 +414,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             IsListeningForAudio = false;
             DetectedPitch = null;
             InputLevel = 0;
+            MatchDebugDisplay = "--";
 
             if (e.Error == null)
             {
@@ -492,7 +603,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Height = 1080,
             Fps = 30,
             NoteSpeedPixelsPerSecond = NoteSpeed,
-            OutputFolder = outputFolder
+            OutputFolder = outputFolder,
+            LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
+            RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B)
         };
 
         var progress = new Progress<BatchRenderProgress>(p =>
@@ -584,5 +697,156 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var extension = Path.GetExtension(filePath);
         return extension.Equals(".mid", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".midi", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string MatchDetectedOnset(PitchDetectionResult pitch, double inputLatencySeconds)
+    {
+        if (Song == null)
+            return $"{pitch.NoteName} onset";
+
+        if (Math.Abs(pitch.CentsOffset) > PitchToleranceCents)
+            return $"{pitch.NoteName} outside pitch tolerance";
+
+        var correctedHitTime = Math.Clamp(VisualTime - inputLatencySeconds, 0, Song.DurationSeconds);
+        var timingToleranceSeconds = TimingToleranceMs / 1000.0;
+        var match = Song.Notes
+            .Where(n => n.NoteNumber == pitch.MidiNoteNumber)
+            .Select(n => new
+            {
+                Note = n,
+                DeltaSeconds = correctedHitTime - n.StartTimeSeconds
+            })
+            .Where(x => Math.Abs(x.DeltaSeconds) <= timingToleranceSeconds)
+            .OrderBy(x => Math.Abs(x.DeltaSeconds))
+            .FirstOrDefault();
+
+        if (match == null)
+            return $"{pitch.NoteName} no match at {FormatTime(correctedHitTime)}";
+
+        return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.DeltaSeconds)}";
+    }
+
+    private static string GetRealtimeDebugText(PitchDetectionResult? pitch)
+    {
+        return pitch == null
+            ? "--"
+            : $"{pitch.NoteName} {pitch.FrequencyHz:0.0} Hz";
+    }
+
+    private void PickHandColor(bool isRightHand)
+    {
+        var current = isRightHand ? RightHandColor : LeftHandColor;
+        using var dialog = new Forms.ColorDialog
+        {
+            FullOpen = true,
+            Color = Drawing.Color.FromArgb(current.R, current.G, current.B)
+        };
+
+        if (dialog.ShowDialog() != Forms.DialogResult.OK)
+            return;
+
+        var selected = Color.FromRgb(dialog.Color.R, dialog.Color.G, dialog.Color.B);
+        if (isRightHand)
+            RightHandColor = selected;
+        else
+            LeftHandColor = selected;
+    }
+
+    private void LoadUserSettings()
+    {
+        try
+        {
+            _isLoadingSettings = true;
+            var path = GetUserSettingsPath();
+            if (!File.Exists(path))
+                return;
+
+            var json = File.ReadAllText(path);
+            var settings = JsonSerializer.Deserialize<UserSettings>(json);
+            if (TryParseColor(settings?.LeftHandColor, out var left))
+                LeftHandColor = left;
+            if (TryParseColor(settings?.RightHandColor, out var right))
+                RightHandColor = right;
+        }
+        catch
+        {
+            // Invalid user settings should not block the app from starting.
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+    }
+
+    private void SaveUserSettings()
+    {
+        if (_isLoadingSettings)
+            return;
+
+        try
+        {
+            var path = GetUserSettingsPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var settings = new UserSettings
+            {
+                LeftHandColor = ToHex(LeftHandColor),
+                RightHandColor = ToHex(RightHandColor)
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch
+        {
+            // Persisting UI preferences is best-effort.
+        }
+    }
+
+    private static string GetUserSettingsPath()
+    {
+        var folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(folder, "SeeMusicClone", "settings.json");
+    }
+
+    private static Color ToColor((byte R, byte G, byte B) color)
+    {
+        return Color.FromRgb(color.R, color.G, color.B);
+    }
+
+    private static SolidColorBrush CreateBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static string ToHex(Color color)
+    {
+        return FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+    }
+
+    private static bool TryParseColor(string? value, out Color color)
+    {
+        color = default;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var hex = value.Trim().TrimStart('#');
+        if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
+            return false;
+
+        color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        return true;
+    }
+
+    private static string FormatSignedMilliseconds(double seconds)
+    {
+        var milliseconds = seconds * 1000.0;
+        return $"{milliseconds:+0;-0;0} ms";
+    }
+
+    private sealed class UserSettings
+    {
+        public string? LeftHandColor { get; set; }
+
+        public string? RightHandColor { get; set; }
     }
 }

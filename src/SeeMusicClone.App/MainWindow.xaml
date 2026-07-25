@@ -264,6 +264,73 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
+                        <TextBlock Text="Colors"
+                                   Style="{StaticResource SectionLabel}"
+                                   Width="48"/>
+                        <Button Content="{Binding LeftHandColorHex}"
+                                Command="{Binding PickLeftHandColorCommand}"
+                                Background="{Binding LeftHandColorBrush}"
+                                Foreground="#071018"
+                                Padding="10,8"
+                                MinWidth="88"
+                                ToolTip="Left hand note color"
+                                Margin="0,0,8,0"/>
+                        <Button Content="{Binding RightHandColorHex}"
+                                Command="{Binding PickRightHandColorCommand}"
+                                Background="{Binding RightHandColorBrush}"
+                                Foreground="#071018"
+                                Padding="10,8"
+                                MinWidth="88"
+                                ToolTip="Right hand note color"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
+                        <TextBlock Text="Pitch Tol"
+                                   Style="{StaticResource SectionLabel}"
+                                   Width="62"/>
+                        <Slider Minimum="5"
+                                Maximum="75"
+                                Width="100"
+                                Value="{Binding PitchToleranceCents}"
+                                Margin="0,0,8,0"/>
+                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
+                            <TextBlock Text="{Binding PitchToleranceDisplay}"
+                                       HorizontalAlignment="Center"
+                                       FontFamily="Consolas"/>
+                        </Border>
+                        <TextBlock Text="Timing"
+                                   Style="{StaticResource SectionLabel}"
+                                   Width="50"
+                                   Margin="4,0,0,0"/>
+                        <Slider Minimum="20"
+                                Maximum="300"
+                                Width="100"
+                                Value="{Binding TimingToleranceMs}"
+                                Margin="0,0,8,0"/>
+                        <Border Style="{StaticResource ValueBadge}">
+                            <TextBlock Text="{Binding TimingToleranceDisplay}"
+                                       HorizontalAlignment="Center"
+                                       FontFamily="Consolas"/>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
+                        <TextBlock Text="Mic Latency"
+                                   Style="{StaticResource SectionLabel}"
+                                   Width="78"/>
+                        <Slider Minimum="0"
+                                Maximum="300"
+                                Width="110"
+                                Value="{Binding AudioInputLatencyMs}"
+                                Margin="0,0,8,0"/>
+                        <Border Style="{StaticResource ValueBadge}">
+                            <TextBlock Text="{Binding AudioInputLatencyDisplay}"
+                                       HorizontalAlignment="Center"
+                                       FontFamily="Consolas"/>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
                         <TextBlock Text="Detected"
                                    Style="{StaticResource SectionLabel}"
                                    Width="68"/>
@@ -288,6 +355,11 @@
                         </Border>
                         <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
                             <TextBlock Text="{Binding DetectedConfidenceDisplay}"
+                                       HorizontalAlignment="Center"
+                                       FontFamily="Consolas"/>
+                        </Border>
+                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0" MinWidth="116">
+                            <TextBlock Text="{Binding MatchDebugDisplay}"
                                        HorizontalAlignment="Center"
                                        FontFamily="Consolas"/>
                         </Border>
@@ -372,7 +444,9 @@
                                           Margin="1,1,1,0"
                                           Notes="{Binding Notes}"
                                           CurrentTime="{Binding VisualTime}"
-                                          NoteSpeed="{Binding NoteSpeed}"/>
+                                          NoteSpeed="{Binding NoteSpeed}"
+                                          LeftHandColor="{Binding LeftHandColor}"
+                                          RightHandColor="{Binding RightHandColor}"/>
 
             <Border Grid.Row="1"
                     Margin="1,0,1,1"
@@ -382,7 +456,9 @@
                                                CurrentTime="{Binding VisualTime}"
                                                NoteSpeed="{Binding NoteSpeed}"
                                                FallAreaHeight="{Binding ActualHeight, ElementName=FallingNotes}"
-                                               DetectedNoteNumber="{Binding DetectedNoteNumber}"/>
+                                               DetectedNoteNumber="{Binding DetectedNoteNumber}"
+                                               LeftHandColor="{Binding LeftHandColor}"
+                                               RightHandColor="{Binding RightHandColor}"/>
             </Border>
         </Grid>
     </DockPanel>
