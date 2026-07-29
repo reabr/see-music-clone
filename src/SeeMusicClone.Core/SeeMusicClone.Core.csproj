@@ -6,8 +6,14 @@
 
   <ItemGroup>
     <PackageReference Include="Melanchall.DryWetMidi" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="NAudio" />
     <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Spotify Basic Pitch (Apache-2.0). 230 KB, embedded so the app has no side-car model file. -->
+    <EmbeddedResource Include="Audio\Transcription\Assets\nmp.onnx" />
   </ItemGroup>
 
 </Project>

@@ -13,6 +13,7 @@
     <Window.InputBindings>
         <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenFileCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding ExportCurrentCommand}"/>
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveMidiCommand}"/>
         <KeyBinding Key="Space" Command="{Binding PlayPauseCommand}"/>
         <KeyBinding Key="Escape" Command="{Binding StopCommand}"/>
         <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
@@ -172,6 +173,13 @@
                     <Button Content="{Binding OpenFileText}"
                             Command="{Binding OpenFileCommand}"
                             Margin="0,0,8,0"/>
+                    <ComboBox ItemsSource="{Binding TranscriptionModes}"
+                              SelectedItem="{Binding SelectedTranscriptionMode}"
+                              DisplayMemberPath="DisplayName"
+                              IsEnabled="{Binding CanSelectTranscriptionMode}"
+                              Width="160"
+                              ToolTip="{Binding TranscriptionModeDescription}"
+                              Margin="0,0,8,0"/>
                     <ComboBox ItemsSource="{Binding AudioInputDevices}"
                               SelectedItem="{Binding SelectedAudioInputDevice}"
                               DisplayMemberPath="Name"
@@ -188,6 +196,11 @@
                     <Button Content="{Binding ListenButtonText}"
                             Command="{Binding ToggleAudioDetectionCommand}"
                             Style="{StaticResource QuietButton}"
+                            Margin="0,0,8,0"/>
+                    <Button Content="Save MIDI"
+                            Command="{Binding SaveMidiCommand}"
+                            Style="{StaticResource QuietButton}"
+                            ToolTip="Write the loaded or transcribed notes to a .mid file"
                             Margin="0,0,8,0"/>
                     <Button Content="Export Video"
                             Command="{Binding ExportCurrentCommand}"

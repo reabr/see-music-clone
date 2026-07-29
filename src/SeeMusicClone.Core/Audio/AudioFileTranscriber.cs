@@ -1,14 +1,24 @@
 using NAudio.Wave;
+using SeeMusicClone.Core.Audio.Transcription;
 using SeeMusicClone.Core.Models;
 
 namespace SeeMusicClone.Core.Audio;
 
-public sealed class AudioFileTranscriber
+/// <summary>
+/// Monophonic transcription: follows one dominant pitch at a time.
+/// Suited to voice, whistling, flute and isolated melody lines. For piano use
+/// <see cref="BasicPitchTranscriber"/>, which can represent chords.
+/// </summary>
+public sealed class AudioFileTranscriber : ITranscriptionEngine
 {
     private const double MinimumFrequencyHz = 55.0;
     private const double MaximumFrequencyHz = 2000.0;
     private const double HopDurationSeconds = 0.05;
     private const double MinimumNoteDurationSeconds = 0.08;
+
+    public string DisplayName => "Melody (monophonic)";
+
+    public bool SupportsPolyphony => false;
 
     public MidiSong Transcribe(
         string filePath,

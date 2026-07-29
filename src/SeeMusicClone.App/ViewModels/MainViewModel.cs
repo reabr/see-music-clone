@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using SeeMusicClone.App.Services;
 using SeeMusicClone.Core.Batch;
 using SeeMusicClone.Core.Audio;
+using SeeMusicClone.Core.Audio.Transcription;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Playback;
@@ -30,9 +31,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly PlaybackController _playback = new();
     private readonly AudioNoteDetector _audioNoteDetector = new();
+    private readonly AudioFileTranscriber _melodyTranscriber = new();
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
+
+    // Built on first piano transcription and kept alive: loading the ONNX model costs far more
+    // than running it, so re-creating it per file would show up as a delay on every open.
+    private BasicPitchTranscriber? _pianoTranscriber;
 
     private MidiSong? _song;
     public MidiSong? Song
@@ -274,6 +280,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             {
                 OnPropertyChanged(nameof(OpenFileText));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
+                OnPropertyChanged(nameof(CanSelectTranscriptionMode));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -281,12 +288,43 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public string OpenFileText => IsAnalyzingAudio ? "Cancel Analysis" : "Open File";
 
+    public IReadOnlyList<TranscriptionModeOption> TranscriptionModes { get; } = new[]
+    {
+        new TranscriptionModeOption(
+            TranscriptionMode.Piano,
+            "Piano (chords)",
+            "Neural polyphonic transcription. Detects several notes at once, so chords survive."),
+        new TranscriptionModeOption(
+            TranscriptionMode.Melody,
+            "Melody (single note)",
+            "Pitch tracking for one note at a time. Best for voice, whistling or flute.")
+    };
+
+    private TranscriptionModeOption? _selectedTranscriptionMode;
+    public TranscriptionModeOption SelectedTranscriptionMode
+    {
+        get => _selectedTranscriptionMode ??= TranscriptionModes[0];
+        set
+        {
+            if (SetField(ref _selectedTranscriptionMode, value))
+            {
+                OnPropertyChanged(nameof(TranscriptionModeDescription));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string TranscriptionModeDescription => SelectedTranscriptionMode.Description;
+
+    public bool CanSelectTranscriptionMode => !IsAnalyzingAudio;
+
     public RelayCommand OpenFileCommand { get; }
     public RelayCommand PlayPauseCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand SeekBackwardCommand { get; }
     public RelayCommand SeekForwardCommand { get; }
     public RelayCommand ExportCurrentCommand { get; }
+    public RelayCommand SaveMidiCommand { get; }
     public RelayCommand OpenBatchRenderCommand { get; }
     public RelayCommand ToggleAudioDetectionCommand { get; }
     public RelayCommand RefreshAudioDevicesCommand { get; }
@@ -307,6 +345,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ExportCurrentCommand = new RelayCommand(
             _ => ExportCurrentVideo(),
             _ => Song?.SourceType == SongSourceType.Midi && !IsExporting && !IsAnalyzingAudio);
+        SaveMidiCommand = new RelayCommand(
+            _ => SaveMidi(),
+            _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         OpenBatchRenderCommand = new RelayCommand(
             _ => OpenBatchRenderWindow(),
             _ => !IsAnalyzingAudio);
@@ -474,11 +515,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             IsAnalyzingAudio = true;
             var progress = new Progress<double>(value =>
                 StatusText = $"Analyzing {Path.GetFileName(dialog.FileName)}: {value:P0}");
-            var transcriber = new AudioFileTranscriber();
+            var transcriber = GetTranscriptionEngine();
             var song = await Task.Run(() =>
                 transcriber.Transcribe(dialog.FileName, progress, cancellation.Token));
 
             LoadSong(song);
+            StatusText = $"{song.FileName}: {song.Notes.Count} notes ({transcriber.DisplayName})";
         }
         catch (OperationCanceledException)
         {
@@ -633,6 +675,44 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void SaveMidi()
+    {
+        if (Song is not { Notes.Count: > 0 } song)
+            return;
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "MIDI file (*.mid)|*.mid|All files (*.*)|*.*",
+            Title = "Save notes as MIDI",
+            FileName = $"{Path.GetFileNameWithoutExtension(song.FileName)}.mid",
+            DefaultExt = ".mid",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            MidiWriter.Write(song, dialog.FileName);
+            StatusText = $"Saved {song.Notes.Count} notes to {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not save MIDI file:\n{ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText = GetIdleStatusText();
+        }
+    }
+
+    private ITranscriptionEngine GetTranscriptionEngine()
+    {
+        return SelectedTranscriptionMode.Mode == TranscriptionMode.Melody
+            ? _melodyTranscriber
+            : _pianoTranscriber ??= new BasicPitchTranscriber();
+    }
+
     public void Dispose()
     {
         _audioTranscriptionCts?.Cancel();
@@ -640,6 +720,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.PitchDetected -= OnAudioPitchDetected;
         _audioNoteDetector.CaptureStopped -= OnAudioCaptureStopped;
         _audioNoteDetector.Dispose();
+        _pianoTranscriber?.Dispose();
         _playback.Dispose();
     }
 
@@ -767,6 +848,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 LeftHandColor = left;
             if (TryParseColor(settings?.RightHandColor, out var right))
                 RightHandColor = right;
+
+            var savedMode = TranscriptionModes.FirstOrDefault(m => m.Mode.ToString() == settings?.TranscriptionMode);
+            if (savedMode != null)
+                SelectedTranscriptionMode = savedMode;
         }
         catch
         {
@@ -790,7 +875,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var settings = new UserSettings
             {
                 LeftHandColor = ToHex(LeftHandColor),
-                RightHandColor = ToHex(RightHandColor)
+                RightHandColor = ToHex(RightHandColor),
+                TranscriptionMode = SelectedTranscriptionMode.Mode.ToString()
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -848,5 +934,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? LeftHandColor { get; set; }
 
         public string? RightHandColor { get; set; }
+
+        public string? TranscriptionMode { get; set; }
     }
 }
