@@ -139,12 +139,41 @@ public sealed class BatchRenderer
         // Drain stderr so ffmpeg doesn't block on a full pipe buffer.
         _ = Task.Run(() => process.StandardError.ReadToEndAsync(), cancellationToken);
 
-        int totalFrames = (int)Math.Ceiling(song.DurationSeconds * options.Fps);
-        totalFrames = Math.Max(totalFrames, 1);
+        int titleFrameCount = options.ShowTitleCard
+            ? Math.Max(0, (int)Math.Round(options.TitleDurationSeconds * options.Fps))
+            : 0;
+        int noteFrameCount = Math.Max(1, (int)Math.Ceiling(song.DurationSeconds * options.Fps));
+        int totalFrames = titleFrameCount + noteFrameCount;
 
         using (var stdin = process.StandardInput.BaseStream)
         {
-            for (int frame = 0; frame < totalFrames; frame++)
+            if (titleFrameCount > 0)
+            {
+                var titleText = string.IsNullOrWhiteSpace(options.TitleText)
+                    ? Path.GetFileNameWithoutExtension(song.FileName)
+                    : options.TitleText;
+                var titlePixels = renderer.RenderTitleFrame(titleText);
+
+                for (int frame = 0; frame < titleFrameCount; frame++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await stdin.WriteAsync(titlePixels, cancellationToken);
+
+                    if (frame % 5 == 0 || frame == titleFrameCount - 1)
+                    {
+                        progress.Report(new BatchRenderProgress
+                        {
+                            FileName = song.FileName,
+                            FileIndex = fileIndex,
+                            TotalFiles = totalFiles,
+                            FractionComplete = (frame + 1) / (double)totalFrames,
+                            IsFileComplete = false
+                        });
+                    }
+                }
+            }
+
+            for (int frame = 0; frame < noteFrameCount; frame++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -152,14 +181,14 @@ public sealed class BatchRenderer
                 byte[] pixels = renderer.RenderFrame(song.Notes, t);
                 await stdin.WriteAsync(pixels, cancellationToken);
 
-                if (frame % 5 == 0 || frame == totalFrames - 1)
+                if (frame % 5 == 0 || frame == noteFrameCount - 1)
                 {
                     progress.Report(new BatchRenderProgress
                     {
                         FileName = song.FileName,
                         FileIndex = fileIndex,
                         TotalFiles = totalFiles,
-                        FractionComplete = (frame + 1) / (double)totalFrames,
+                        FractionComplete = (titleFrameCount + frame + 1) / (double)totalFrames,
                         IsFileComplete = false
                     });
                 }

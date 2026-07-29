@@ -342,6 +342,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public bool CanSelectTranscriptionMode => !IsAnalyzingAudio;
 
+    private string _videoTitle = string.Empty;
+
+    /// <summary>Title card text shown for a few seconds before the falling notes start in exported video. Empty = no title card.</summary>
+    public string VideoTitle
+    {
+        get => _videoTitle;
+        set => SetField(ref _videoTitle, value);
+    }
+
     public IReadOnlyList<ExportResolutionOption> ExportResolutions { get; } = new[]
     {
         new ExportResolutionOption("Landscape 1080p (16:9)", 1920, 1080),
@@ -600,6 +609,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(song.Notes);
         RaiseScoreChanged();
+        VideoTitle = Path.GetFileNameWithoutExtension(song.FileName);
     }
 
     private void TogglePlayPause()
@@ -700,7 +710,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             NoteSpeedPixelsPerSecond = NoteSpeed,
             OutputFolder = outputFolder,
             LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
-            RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B)
+            RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
+            ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
+            TitleText = VideoTitle
         };
 
         var progress = new Progress<BatchRenderProgress>(p =>

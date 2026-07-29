@@ -23,6 +23,49 @@ public sealed class FrameRenderer
         KeyboardHeight = height * 0.18;
     }
 
+    /// <summary>Renders a static title card (e.g. song name) as raw BGRA8888 bytes, same format as RenderFrame.</summary>
+    public byte[] RenderTitleFrame(string title)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        var canvas = surface.Canvas;
+        canvas.Clear(BackgroundColor);
+
+        using var typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+        using var titlePaint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = SKColors.White,
+            TextAlign = SKTextAlign.Center,
+            TextSize = Height * 0.07f,
+            Typeface = typeface
+        };
+
+        var maxWidth = Width * 0.86f;
+        var textWidth = titlePaint.MeasureText(title);
+        if (textWidth > maxWidth)
+            titlePaint.TextSize *= maxWidth / textWidth;
+
+        var metrics = titlePaint.FontMetrics;
+        var baselineY = Height / 2f - (metrics.Ascent + metrics.Descent) / 2f;
+        canvas.DrawText(title, Width / 2f, baselineY, titlePaint);
+
+        using var accentPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = LeftHandColor.WithAlpha(160),
+            StrokeWidth = Math.Max(2, Height * 0.004f)
+        };
+        var lineY = baselineY + metrics.Descent + Height * 0.035f;
+        var lineHalfWidth = Math.Min(maxWidth, titlePaint.MeasureText(title) + Height * 0.06f) / 2f;
+        canvas.DrawLine(Width / 2f - lineHalfWidth, lineY, Width / 2f + lineHalfWidth, lineY, accentPaint);
+
+        using var image = surface.Snapshot();
+        using var pixmap = image.PeekPixels();
+        var bytes = new byte[pixmap.BytesSize];
+        System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), bytes, 0, bytes.Length);
+        return bytes;
+    }
+
     /// <summary>Renders a single frame at the given playback time and returns raw BGRA8888 bytes.</summary>
     public byte[] RenderFrame(IReadOnlyList<PianoNote> notes, double timeSeconds)
     {

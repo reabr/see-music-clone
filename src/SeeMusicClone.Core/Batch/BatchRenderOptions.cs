@@ -14,6 +14,14 @@ public sealed class BatchRenderOptions
 
     /// <summary>Full path to ffmpeg.exe. If null, assumes "ffmpeg" is on PATH.</summary>
     public string? FfmpegPath { get; set; }
+
+    /// <summary>Show a static title card before the falling notes start.</summary>
+    public bool ShowTitleCard { get; set; }
+
+    /// <summary>Title text to show. If null/empty while ShowTitleCard is true, each file's own name is used.</summary>
+    public string? TitleText { get; set; }
+
+    public double TitleDurationSeconds { get; set; } = 3.0;
 }
 
 public sealed class BatchRenderProgress

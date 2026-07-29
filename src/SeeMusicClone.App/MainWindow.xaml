@@ -116,6 +116,16 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource ControlBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}"/>
+        </Style>
+
         <Style TargetType="ProgressBar">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
             <Setter Property="Background" Value="{StaticResource ControlBrush}"/>
@@ -202,6 +212,11 @@
                             Style="{StaticResource QuietButton}"
                             ToolTip="Write the loaded or transcribed notes to a .mid file"
                             Margin="0,0,8,0"/>
+                    <TextBox Text="{Binding VideoTitle, UpdateSourceTrigger=PropertyChanged}"
+                             Width="160"
+                             VerticalContentAlignment="Center"
+                             ToolTip="Title card text (e.g. song name) shown for a few seconds before the notes start. Leave empty for no title card."
+                             Margin="0,0,8,0"/>
                     <ComboBox ItemsSource="{Binding ExportResolutions}"
                               SelectedItem="{Binding SelectedExportResolution}"
                               DisplayMemberPath="DisplayName"

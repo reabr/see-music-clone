@@ -54,7 +54,8 @@ public partial class BatchRenderWindow : Window
             Height = height,
             Fps = fps,
             NoteSpeedPixelsPerSecond = SpeedSlider.Value,
-            OutputFolder = OutputFolderBox.Text
+            OutputFolder = OutputFolderBox.Text,
+            ShowTitleCard = TitleCardCheckBox.IsChecked == true
         };
 
         RenderButton.IsEnabled = false;

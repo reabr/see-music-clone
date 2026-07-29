@@ -100,6 +100,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -180,7 +181,20 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="5"
+        <Grid Grid.Row="5" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Title card" Style="{StaticResource LabelText}"/>
+            <CheckBox x:Name="TitleCardCheckBox"
+                      Grid.Column="1"
+                      Content="Show a few seconds of the file's name before notes start"
+                      Foreground="{StaticResource TextBrush}"
+                      VerticalAlignment="Center"/>
+        </Grid>
+
+        <Border Grid.Row="6"
                 Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource BorderBrush2}"
                 BorderThickness="1"
@@ -193,7 +207,7 @@
                      Padding="8"/>
         </Border>
 
-        <Grid Grid.Row="6">
+        <Grid Grid.Row="7">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
