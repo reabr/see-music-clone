@@ -3,7 +3,6 @@ using System.Windows.Media;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
 using Color = System.Windows.Media.Color;
-using Pen = System.Windows.Media.Pen;
 using Point = System.Windows.Point;
 
 namespace SeeMusicClone.App.Controls;
@@ -121,16 +120,6 @@ public sealed class FallingNotesControl : FrameworkElement
                 5, 5);
 
             dc.DrawRoundedRectangle(gradientBrush, null, noteRect, 3, 3);
-
-            // Onset marker: a thin bright line at the exact moment this note starts,
-            // so repeated/rapid notes on the same key are still individually readable
-            // without visually chopping the bar into disconnected capsules.
-            double onsetLineY = noteBottom - 2;
-            if (onsetLineY > noteY)
-            {
-                var onsetPen = new Pen(new SolidColorBrush(LightenColor(baseColor, 0.7)), 1.5);
-                dc.DrawLine(onsetPen, new Point(noteRect.X + 2, onsetLineY), new Point(noteRect.Right - 2, onsetLineY));
-            }
         }
     }
     private static Color LightenColor(Color c, double amount)
