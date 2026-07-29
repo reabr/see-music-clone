@@ -150,6 +150,7 @@
                 <ComboBoxItem Content="1920x1080"/>
                 <ComboBoxItem Content="1280x720"/>
                 <ComboBoxItem Content="3840x2160"/>
+                <ComboBoxItem Content="1080x1920" ToolTip="Vertical — YouTube Shorts/TikTok/Reels"/>
             </ComboBox>
             <TextBlock Grid.Column="2" Text="FPS" Style="{StaticResource LabelText}" Width="42"/>
             <ComboBox x:Name="FpsCombo" Grid.Column="3" Width="100" SelectedIndex="0" HorizontalAlignment="Left">

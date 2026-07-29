@@ -342,6 +342,23 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public bool CanSelectTranscriptionMode => !IsAnalyzingAudio;
 
+    public IReadOnlyList<ExportResolutionOption> ExportResolutions { get; } = new[]
+    {
+        new ExportResolutionOption("Landscape 1080p (16:9)", 1920, 1080),
+        new ExportResolutionOption("Vertical Shorts (9:16)", 1080, 1920)
+    };
+
+    private ExportResolutionOption? _selectedExportResolution;
+    public ExportResolutionOption SelectedExportResolution
+    {
+        get => _selectedExportResolution ??= ExportResolutions[0];
+        set
+        {
+            if (SetField(ref _selectedExportResolution, value))
+                SaveUserSettings();
+        }
+    }
+
     public RelayCommand OpenFileCommand { get; }
     public RelayCommand PlayPauseCommand { get; }
     public RelayCommand StopCommand { get; }
@@ -677,8 +694,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var outputFolder = Path.GetDirectoryName(dialog.FileName) ?? string.Empty;
         var options = new BatchRenderOptions
         {
-            Width = 1920,
-            Height = 1080,
+            Width = SelectedExportResolution.Width,
+            Height = SelectedExportResolution.Height,
             Fps = 30,
             NoteSpeedPixelsPerSecond = NoteSpeed,
             OutputFolder = outputFolder,
@@ -890,6 +907,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var savedMode = TranscriptionModes.FirstOrDefault(m => m.Mode.ToString() == settings?.TranscriptionMode);
             if (savedMode != null)
                 SelectedTranscriptionMode = savedMode;
+
+            var savedResolution = ExportResolutions.FirstOrDefault(r => r.DisplayName == settings?.ExportResolution);
+            if (savedResolution != null)
+                SelectedExportResolution = savedResolution;
         }
         catch
         {
@@ -914,7 +935,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             {
                 LeftHandColor = ToHex(LeftHandColor),
                 RightHandColor = ToHex(RightHandColor),
-                TranscriptionMode = SelectedTranscriptionMode.Mode.ToString()
+                TranscriptionMode = SelectedTranscriptionMode.Mode.ToString(),
+                ExportResolution = SelectedExportResolution.DisplayName
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -974,5 +996,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? RightHandColor { get; set; }
 
         public string? TranscriptionMode { get; set; }
+
+        public string? ExportResolution { get; set; }
     }
 }

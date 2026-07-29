@@ -202,6 +202,12 @@
                             Style="{StaticResource QuietButton}"
                             ToolTip="Write the loaded or transcribed notes to a .mid file"
                             Margin="0,0,8,0"/>
+                    <ComboBox ItemsSource="{Binding ExportResolutions}"
+                              SelectedItem="{Binding SelectedExportResolution}"
+                              DisplayMemberPath="DisplayName"
+                              Width="180"
+                              ToolTip="Export video format — pick Vertical Shorts for YouTube Shorts/TikTok/Reels"
+                              Margin="0,0,8,0"/>
                     <Button Content="Export Video"
                             Command="{Binding ExportCurrentCommand}"
                             Style="{StaticResource QuietButton}"
