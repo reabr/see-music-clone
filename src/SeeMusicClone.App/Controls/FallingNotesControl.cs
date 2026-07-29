@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
+using SeeMusicClone.Core.Scoring;
 using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
 
@@ -34,6 +35,19 @@ public sealed class FallingNotesControl : FrameworkElement
     public static readonly DependencyProperty RightHandColorProperty = DependencyProperty.Register(
         nameof(RightHandColor), typeof(Color), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(Color.FromRgb(255, 138, 101), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static readonly IReadOnlyDictionary<PianoNote, NoteJudgement> EmptyJudgements =
+        new Dictionary<PianoNote, NoteJudgement>();
+
+    public static readonly DependencyProperty NoteJudgementsProperty = DependencyProperty.Register(
+        nameof(NoteJudgements), typeof(IReadOnlyDictionary<PianoNote, NoteJudgement>), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(EmptyJudgements, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public IReadOnlyDictionary<PianoNote, NoteJudgement> NoteJudgements
+    {
+        get => (IReadOnlyDictionary<PianoNote, NoteJudgement>)GetValue(NoteJudgementsProperty);
+        set => SetValue(NoteJudgementsProperty, value);
+    }
 
     public IReadOnlyList<PianoNote> Notes
     {
@@ -88,11 +102,24 @@ public sealed class FallingNotesControl : FrameworkElement
             if (bottomY < 0 || topY > height) continue;
             if (!keyByNote.TryGetValue(note.NoteNumber, out var key)) continue;
 
-            var noteColor = NoteColorPalette.GetRgb(
-                note.NoteNumber,
-                (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
-                (RightHandColor.R, RightHandColor.G, RightHandColor.B));
-            var baseColor = Color.FromRgb(noteColor.R, noteColor.G, noteColor.B);
+            NoteJudgements.TryGetValue(note, out var judgement);
+            Color baseColor;
+            if (judgement == NoteJudgement.Hit)
+            {
+                baseColor = Color.FromRgb(76, 175, 80);
+            }
+            else if (judgement == NoteJudgement.Missed)
+            {
+                baseColor = Color.FromRgb(229, 57, 53);
+            }
+            else
+            {
+                var noteColor = NoteColorPalette.GetRgb(
+                    note.NoteNumber,
+                    (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
+                    (RightHandColor.R, RightHandColor.G, RightHandColor.B));
+                baseColor = Color.FromRgb(noteColor.R, noteColor.G, noteColor.B);
+            }
 
             double noteY = Math.Max(0, topY);
             double noteBottom = Math.Min(height, bottomY);

@@ -385,6 +385,14 @@
              Width="64"
              Height="9"
              VerticalAlignment="Center"/>
+                        <TextBlock Text="Score"
+                                   Style="{StaticResource SectionLabel}"
+                                   Margin="12,0,8,0"/>
+                        <Border Style="{StaticResource ValueBadge}" MinWidth="150">
+                            <TextBlock Text="{Binding ScoreDisplay}"
+                                       HorizontalAlignment="Center"
+                                       FontFamily="Consolas"/>
+                        </Border>
                     </StackPanel>
                 </WrapPanel>
             </Grid>
@@ -459,7 +467,8 @@
                                           CurrentTime="{Binding VisualTime}"
                                           NoteSpeed="{Binding NoteSpeed}"
                                           LeftHandColor="{Binding LeftHandColor}"
-                                          RightHandColor="{Binding RightHandColor}"/>
+                                          RightHandColor="{Binding RightHandColor}"
+                                          NoteJudgements="{Binding NoteJudgements}"/>
 
             <Border Grid.Row="1"
                     Margin="1,0,1,1"

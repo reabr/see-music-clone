@@ -15,6 +15,7 @@ using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Playback;
 using SeeMusicClone.Core.Rendering;
+using SeeMusicClone.Core.Scoring;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using Application = System.Windows.Application;
@@ -31,6 +32,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly PlaybackController _playback = new();
     private readonly AudioNoteDetector _audioNoteDetector = new();
+    private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly AudioFileTranscriber _melodyTranscriber = new();
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
@@ -270,6 +272,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         private set => SetField(ref _matchDebugDisplay, value);
     }
 
+    public int ScoreHitCount => _scoreTracker.HitCount;
+    public int ScoreMissedCount => _scoreTracker.MissedCount;
+    public int ScoreTotalCount => _scoreTracker.TotalCount;
+    public int ScoreAccuracyPercent => ScoreHitCount + ScoreMissedCount == 0
+        ? 0
+        : (int)Math.Round(100.0 * ScoreHitCount / (ScoreHitCount + ScoreMissedCount));
+
+    public string ScoreDisplay => ScoreTotalCount == 0
+        ? "--"
+        : $"{ScoreHitCount}/{ScoreTotalCount} hit ({ScoreAccuracyPercent}%), {ScoreMissedCount} missed";
+
+    public IReadOnlyDictionary<PianoNote, NoteJudgement> NoteJudgements => _scoreTracker.Judgements;
+
+    private void RaiseScoreChanged()
+    {
+        OnPropertyChanged(nameof(ScoreHitCount));
+        OnPropertyChanged(nameof(ScoreMissedCount));
+        OnPropertyChanged(nameof(ScoreTotalCount));
+        OnPropertyChanged(nameof(ScoreAccuracyPercent));
+        OnPropertyChanged(nameof(ScoreDisplay));
+    }
+
     private bool _isAnalyzingAudio;
     public bool IsAnalyzingAudio
     {
@@ -391,6 +415,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             _audioNoteDetector.Start(SelectedAudioInputDevice.DeviceNumber);
             IsListeningForAudio = true;
+            _scoreTracker.Reset(Notes);
+            RaiseScoreChanged();
             StatusText = $"Listening on {SelectedAudioInputDevice.Name}.";
         }
         catch (Exception ex)
@@ -555,6 +581,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SetCurrentTime(0);
         StatusText = $"Loaded {song.FileName} — {song.Notes.Count} notes, {song.DurationSeconds:0.0}s";
         OnPropertyChanged(nameof(Notes));
+        _scoreTracker.Reset(song.Notes);
+        RaiseScoreChanged();
     }
 
     private void TogglePlayPause()
@@ -586,12 +614,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SetCurrentTime(0);
         if (Song != null) _playback.Load(Song.FilePath);
         _playback.Speed = PlaybackSpeed;
+        _scoreTracker.Reset(Notes);
+        RaiseScoreChanged();
     }
 
     private void TickUi()
     {
         SetCurrentTime(_playback.CurrentTimeSeconds);
         TimeAdvanced?.Invoke(this, EventArgs.Empty);
+
+        if (IsListeningForAudio)
+        {
+            _scoreTracker.AdvanceTime(VisualTime, TimingToleranceMs / 1000.0);
+            RaiseScoreChanged();
+        }
 
         if (Song != null && CurrentTime >= Song.DurationSeconds)
         {
@@ -804,6 +840,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (match == null)
             return $"{pitch.NoteName} no match at {FormatTime(correctedHitTime)}";
 
+        _scoreTracker.RegisterHit(match.Note);
+        RaiseScoreChanged();
         return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.DeltaSeconds)}";
     }
 
