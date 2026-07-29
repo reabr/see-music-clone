@@ -127,6 +127,96 @@ public sealed class PianoKeyboardControl : FrameworkElement
             dc.DrawRectangle(brush, null, rect);
             DrawDetectedOverlay(dc, rect, key.NoteNumber, cornerRadius: 3);
         }
+
+        DrawHands(dc, keys, activeStates);
+    }
+
+    private const int MaxFingersPerHand = 5;
+
+    private void DrawHands(DrawingContext dc, List<KeyRect> keys, IReadOnlyDictionary<int, ActiveKeyState> activeStates)
+    {
+        var keyByNote = new Dictionary<int, KeyRect>(keys.Count);
+        foreach (var key in keys)
+            keyByNote[key.NoteNumber] = key;
+
+        DrawHand(dc, keyByNote, activeStates, isRightHand: false);
+        DrawHand(dc, keyByNote, activeStates, isRightHand: true);
+    }
+
+    private void DrawHand(
+        DrawingContext dc,
+        Dictionary<int, KeyRect> keyByNote,
+        IReadOnlyDictionary<int, ActiveKeyState> activeStates,
+        bool isRightHand)
+    {
+        var handNotes = activeStates.Values.Where(s => s.IsRightHand == isRightHand).ToList();
+        if (handNotes.Count == 0)
+            return;
+
+        var selected = handNotes.Count <= MaxFingersPerHand
+            ? handNotes.OrderBy(s => s.NoteNumber).ToList()
+            : handNotes.OrderByDescending(s => s.GlowAmount).Take(MaxFingersPerHand).OrderBy(s => s.NoteNumber).ToList();
+
+        int count = selected.Count;
+        var fingerXs = new double[count];
+        var fingerTipYs = new double[count];
+        for (int i = 0; i < count; i++)
+        {
+            var key = keyByNote[selected[i].NoteNumber];
+            fingerXs[i] = key.X + key.Width / 2.0;
+            fingerTipYs[i] = GetPressOffset(selected[i]) + 4.0;
+        }
+
+        var profiles = GetFingerProfiles(count, isRightHand);
+        var color = isRightHand ? RightHandColor : LeftHandColor;
+
+        double palmCenterX = fingerXs.Average();
+        double spread = count > 1 ? fingerXs[^1] - fingerXs[0] : 30;
+        double palmWidth = Math.Max(46, spread + 34);
+        const double palmHeight = 34;
+        const double palmBottomY = -34;
+        double palmTopY = palmBottomY - palmHeight;
+
+        var palmFill = new SolidColorBrush(Color.FromArgb(70, color.R, color.G, color.B));
+        var palmStroke = new Pen(new SolidColorBrush(Color.FromArgb(150, color.R, color.G, color.B)), 1.4);
+        var palmRect = new Rect(palmCenterX - palmWidth / 2, palmTopY, palmWidth, palmHeight);
+        dc.DrawRoundedRectangle(palmFill, palmStroke, palmRect, 16, 16);
+
+        for (int i = 0; i < count; i++)
+        {
+            var (width, length) = profiles[i];
+            double x = fingerXs[i];
+            double tipY = fingerTipYs[i];
+            double topY = Math.Min(palmBottomY - 6, tipY - length);
+
+            var fingerFill = new SolidColorBrush(Color.FromArgb(150, color.R, color.G, color.B));
+            var fingerRect = new Rect(x - width / 2, topY, width, tipY - topY);
+            dc.DrawRoundedRectangle(fingerFill, null, fingerRect, width / 2, width / 2);
+
+            byte tipAlpha = (byte)(200 + 55 * selected[i].PressAmount);
+            var tipFill = new SolidColorBrush(Color.FromArgb(tipAlpha, color.R, color.G, color.B));
+            dc.DrawEllipse(tipFill, null, new System.Windows.Point(x, tipY), width * 0.55, width * 0.5);
+        }
+    }
+
+    private static (double Width, double Length)[] GetFingerProfiles(int count, bool isRightHand)
+    {
+        // Thumb -> pinky base shapes: thumb short+thick, middle longest, pinky thinnest.
+        double[] widths = { 11, 8, 8, 7, 6 };
+        double[] lengths = { 30, 42, 46, 42, 32 };
+
+        var result = new (double, double)[count];
+        for (int i = 0; i < count; i++)
+        {
+            int idx = count == 1 ? 2 : (int)Math.Round(i * 4.0 / (count - 1));
+            result[i] = (widths[idx], lengths[idx]);
+        }
+
+        // Ascending X is thumb->pinky for the right hand, pinky->thumb for the left hand.
+        if (!isRightHand)
+            Array.Reverse(result);
+
+        return result;
     }
 
     private Brush GetKeyBrush(int noteNumber, bool isBlackKey, ActiveKeyState? state)
