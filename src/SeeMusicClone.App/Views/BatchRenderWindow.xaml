@@ -101,6 +101,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -194,7 +195,21 @@
                       VerticalAlignment="Center"/>
         </Grid>
 
-        <Border Grid.Row="6"
+        <Grid Grid.Row="6" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Note labels" Style="{StaticResource LabelText}"/>
+            <CheckBox x:Name="NoteLabelsCheckBox"
+                      Grid.Column="1"
+                      Content="Show letter names (C, D, E...) on the keys"
+                      Foreground="{StaticResource TextBrush}"
+                      IsChecked="True"
+                      VerticalAlignment="Center"/>
+        </Grid>
+
+        <Border Grid.Row="7"
                 Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource BorderBrush2}"
                 BorderThickness="1"
@@ -207,7 +222,7 @@
                      Padding="8"/>
         </Border>
 
-        <Grid Grid.Row="7">
+        <Grid Grid.Row="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

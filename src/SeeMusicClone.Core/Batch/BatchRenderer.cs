@@ -112,7 +112,8 @@ public sealed class BatchRenderer
         {
             NoteSpeedPixelsPerSecond = options.NoteSpeedPixelsPerSecond,
             LeftHandColor = new SKColor(options.LeftHandColor.R, options.LeftHandColor.G, options.LeftHandColor.B),
-            RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B)
+            RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B),
+            ShowNoteLabels = options.ShowNoteLabels
         };
 
         var outputFolder = Path.GetDirectoryName(outputPath);

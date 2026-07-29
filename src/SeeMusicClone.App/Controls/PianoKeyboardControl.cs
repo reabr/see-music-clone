@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using SeeMusicClone.Core.Models;
@@ -42,6 +43,16 @@ public sealed class PianoKeyboardControl : FrameworkElement
     public static readonly DependencyProperty RightHandColorProperty = DependencyProperty.Register(
         nameof(RightHandColor), typeof(Color), typeof(PianoKeyboardControl),
         new FrameworkPropertyMetadata(Color.FromRgb(255, 138, 101), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShowNoteLabelsProperty = DependencyProperty.Register(
+        nameof(ShowNoteLabels), typeof(bool), typeof(PianoKeyboardControl),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public bool ShowNoteLabels
+    {
+        get => (bool)GetValue(ShowNoteLabelsProperty);
+        set => SetValue(ShowNoteLabelsProperty, value);
+    }
 
     public IReadOnlyList<PianoNote> Notes
     {
@@ -95,6 +106,8 @@ public sealed class PianoKeyboardControl : FrameworkElement
     private static readonly Brush DetectedNoteBrush = new SolidColorBrush(Color.FromRgb(255, 214, 102));
     private static readonly Brush KeyShadowBrush = MakeVerticalGradient(Color.FromArgb(110, 0, 0, 0), Color.FromArgb(0, 0, 0, 0));
     private static readonly Pen KeyBorderPen = new(new SolidColorBrush(Color.FromRgb(196, 197, 201)), 1);
+    private static readonly Brush LabelBrush = new SolidColorBrush(Color.FromArgb(150, 70, 70, 76));
+    private static readonly Typeface LabelTypeface = new("Segoe UI Semibold");
 
     static PianoKeyboardControl()
     {
@@ -102,6 +115,7 @@ public sealed class PianoKeyboardControl : FrameworkElement
         DetectedNoteBrush.Freeze();
         KeyShadowBrush.Freeze();
         KeyBorderPen.Freeze();
+        LabelBrush.Freeze();
     }
 
     private static LinearGradientBrush MakeVerticalGradient(Color top, Color bottom)
@@ -129,6 +143,8 @@ public sealed class PianoKeyboardControl : FrameworkElement
             var brush = GetKeyBrush(key.NoteNumber, key.IsBlack, state);
             dc.DrawRoundedRectangle(brush, KeyBorderPen, rect, 3, 3);
             DrawDetectedOverlay(dc, rect, key.NoteNumber, cornerRadius: 2);
+            if (ShowNoteLabels)
+                DrawKeyLabel(dc, rect, key.NoteNumber);
         }
 
         foreach (var key in keys.Where(k => k.IsBlack))
@@ -186,6 +202,27 @@ public sealed class PianoKeyboardControl : FrameworkElement
             }
         };
         dc.DrawRoundedRectangle(glow, null, glowRect, cornerRadius, cornerRadius);
+    }
+
+    private void DrawKeyLabel(DrawingContext dc, Rect rect, int noteNumber)
+    {
+        var label = PianoLayoutHelper.GetNoteLetterName(noteNumber);
+        var fontSize = Math.Clamp(rect.Width * 0.42, 8, 15);
+        var formattedText = new FormattedText(
+            label,
+            CultureInfo.InvariantCulture,
+            System.Windows.FlowDirection.LeftToRight,
+            LabelTypeface,
+            fontSize,
+            LabelBrush,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+
+        var x = rect.X + (rect.Width - formattedText.Width) / 2;
+        var y = rect.Bottom - formattedText.Height - 6;
+        if (y < rect.Y)
+            return;
+
+        dc.DrawText(formattedText, new System.Windows.Point(x, y));
     }
 
     private void DrawDetectedOverlay(DrawingContext dc, Rect rect, int noteNumber, double cornerRadius)

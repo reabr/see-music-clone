@@ -11,10 +11,14 @@ public sealed class FrameRenderer
     public double KeyboardHeight { get; set; }
     public SKColor LeftHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultLeftHandColor);
     public SKColor RightHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultRightHandColor);
+    public bool ShowNoteLabels { get; set; } = true;
 
     private static readonly SKColor BackgroundColor = new(18, 18, 24);
     private static readonly SKColor WhiteKeyColor = new(250, 250, 250);
     private static readonly SKColor BlackKeyColor = new(20, 20, 20);
+    private static readonly SKColor LabelColor = new(70, 70, 76, 150);
+    private static readonly SKTypeface LabelTypeface =
+        SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
 
     public FrameRenderer(int width, int height)
     {
@@ -125,6 +129,10 @@ public sealed class FrameRenderer
 
             // Keyboard: white keys first, then black keys on top.
             double keyboardTop = fallAreaHeight;
+            using var labelPaint = ShowNoteLabels
+                ? new SKPaint { IsAntialias = true, Color = LabelColor, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
+                : null;
+
             foreach (var key in keys.Where(k => !k.IsBlack))
             {
                 activeKeyStates.TryGetValue(key.NoteNumber, out var state);
@@ -139,6 +147,16 @@ public sealed class FrameRenderer
                 paint.Style = SKPaintStyle.Stroke;
                 canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
                 paint.Style = SKPaintStyle.Fill;
+
+                if (labelPaint != null)
+                {
+                    labelPaint.TextSize = (float)Math.Clamp(key.Width * 0.42, 8, 15);
+                    canvas.DrawText(
+                        PianoLayoutHelper.GetNoteLetterName(key.NoteNumber),
+                        (float)(key.X + key.Width / 2),
+                        (float)Height - 10,
+                        labelPaint);
+                }
             }
 
             foreach (var key in keys.Where(k => k.IsBlack))

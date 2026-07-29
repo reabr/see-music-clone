@@ -316,6 +316,12 @@
                                 Padding="10,8"
                                 MinWidth="88"
                                 ToolTip="Right hand note color"/>
+                        <CheckBox Content="Note labels"
+                                  IsChecked="{Binding ShowNoteLabels}"
+                                  Foreground="{StaticResource TextBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="18,0,0,0"
+                                  ToolTip="Show letter names (C, D, E...) on the keys, live and in exports"/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
@@ -501,7 +507,8 @@
                                                FallAreaHeight="{Binding ActualHeight, ElementName=FallingNotes}"
                                                DetectedNoteNumber="{Binding DetectedNoteNumber}"
                                                LeftHandColor="{Binding LeftHandColor}"
-                                               RightHandColor="{Binding RightHandColor}"/>
+                                               RightHandColor="{Binding RightHandColor}"
+                                               ShowNoteLabels="{Binding ShowNoteLabels}"/>
             </Border>
         </Grid>
     </DockPanel>

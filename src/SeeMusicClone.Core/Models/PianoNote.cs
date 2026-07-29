@@ -29,7 +29,15 @@ public static class PianoLayoutHelper
         false, true, false, true, false, false, true, false, true, false, true, false
     };
 
+    private static readonly string[] NoteLetterNames =
+    {
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+    };
+
     public static bool IsBlackKey(int midiNoteNumber) => BlackKeyPattern[midiNoteNumber % 12];
+
+    /// <summary>Letter name only (e.g. "C", "F#"), no octave — used for on-key labels.</summary>
+    public static string GetNoteLetterName(int midiNoteNumber) => NoteLetterNames[midiNoteNumber % 12];
 
     public const int LowestNote = 21;  // A0
     public const int HighestNote = 108; // C8

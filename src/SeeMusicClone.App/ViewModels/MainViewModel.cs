@@ -351,6 +351,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set => SetField(ref _videoTitle, value);
     }
 
+    private bool _showNoteLabels = true;
+
+    /// <summary>Shows the letter name (C, D, E...) on each white key, in the live view and in exports.</summary>
+    public bool ShowNoteLabels
+    {
+        get => _showNoteLabels;
+        set
+        {
+            if (SetField(ref _showNoteLabels, value))
+                SaveUserSettings();
+        }
+    }
+
     public IReadOnlyList<ExportResolutionOption> ExportResolutions { get; } = new[]
     {
         new ExportResolutionOption("Landscape 1080p (16:9)", 1920, 1080),
@@ -712,7 +725,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
             RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
-            TitleText = VideoTitle
+            TitleText = VideoTitle,
+            ShowNoteLabels = ShowNoteLabels
         };
 
         var progress = new Progress<BatchRenderProgress>(p =>
@@ -923,6 +937,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var savedResolution = ExportResolutions.FirstOrDefault(r => r.DisplayName == settings?.ExportResolution);
             if (savedResolution != null)
                 SelectedExportResolution = savedResolution;
+
+            if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
+                ShowNoteLabels = savedShowNoteLabels;
         }
         catch
         {
@@ -948,7 +965,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 LeftHandColor = ToHex(LeftHandColor),
                 RightHandColor = ToHex(RightHandColor),
                 TranscriptionMode = SelectedTranscriptionMode.Mode.ToString(),
-                ExportResolution = SelectedExportResolution.DisplayName
+                ExportResolution = SelectedExportResolution.DisplayName,
+                ShowNoteLabels = ShowNoteLabels
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -1010,5 +1028,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? TranscriptionMode { get; set; }
 
         public string? ExportResolution { get; set; }
+
+        public bool? ShowNoteLabels { get; set; }
     }
 }

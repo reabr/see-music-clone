@@ -22,6 +22,8 @@ public sealed class BatchRenderOptions
     public string? TitleText { get; set; }
 
     public double TitleDurationSeconds { get; set; } = 3.0;
+
+    public bool ShowNoteLabels { get; set; } = true;
 }
 
 public sealed class BatchRenderProgress
