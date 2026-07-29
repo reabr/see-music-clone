@@ -1,14 +1,16 @@
 # See Music Clone
 
-A Windows desktop piano-roll visualizer for MIDI and monophonic audio files. Load
-a MIDI file or analyze a single-note melody from audio, play it with synchronized
-falling notes, tune the visual timing, and export MIDI visualizations as MP4 video.
+A Windows desktop piano-roll visualizer for MIDI and audio files. Load a MIDI file
+or transcribe piano audio into notes, play it with synchronized falling notes, tune
+the visual timing, save the result as a MIDI file, and export visualizations as MP4 video.
 
 ## Features
 
 - 88-key piano keyboard with live note highlighting
 - Falling-note visualization synced to MIDI playback
-- Monophonic audio transcription with synchronized original-audio playback
+- Polyphonic piano transcription: turns chords in an audio recording into notes
+- Monophonic transcription mode for voice, whistling, and solo melody instruments
+- Save any loaded or transcribed song as a standard `.mid` file
 - WAV, MP3, AIFF, WMA, M4A, and AAC file import
 - Live microphone note detection with tuning feedback
 - Playback controls with seek, stop, and play/pause
@@ -43,18 +45,29 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
 
 ## Using The App
 
-1. Click `Open File` and choose a MIDI or supported audio file.
-2. For audio, wait for pitch analysis to finish. The button can cancel analysis.
-3. Use `Play`, `Pause`, `Stop`, and the seek bar to control playback.
-4. Adjust `Note Speed` to change how quickly notes fall on screen.
-5. Adjust `Playback` to change MIDI playback speed. Audio files play at original speed.
-6. Adjust `Audio Sync` if the visuals need to lead or lag the audio slightly.
-7. Click `Export Video` to render a loaded MIDI file as an MP4.
-8. Click `Batch Render` to export every MIDI file in a folder.
+1. Pick a transcription mode next to `Open File`. `Piano (chords)` is the default.
+2. Click `Open File` and choose a MIDI or supported audio file.
+3. For audio, wait for analysis to finish. The button can cancel analysis.
+4. Use `Play`, `Pause`, `Stop`, and the seek bar to control playback.
+5. Adjust `Note Speed` to change how quickly notes fall on screen.
+6. Adjust `Playback` to change MIDI playback speed. Audio files play at original speed.
+7. Click `Save MIDI` (`Ctrl+S`) to write the notes to a `.mid` file.
+8. Adjust `Audio Sync` if the visuals need to lead or lag the audio slightly.
+9. Click `Export Video` to render a loaded MIDI file as an MP4.
+10. Click `Batch Render` to export every MIDI file in a folder.
 
-Audio transcription follows one dominant pitch at a time. It works best for voice,
-whistling, flute, or isolated melody instruments. Chords and full mixed songs need
-a polyphonic transcription model and are not interpreted accurately by this mode.
+## Transcription Modes
+
+`Piano (chords)` runs Spotify's Basic Pitch neural model, embedded in the app. It is
+polyphonic, so several notes sounding at once are transcribed separately, and it
+resolves note timing to about 12 ms. This is the mode to use for piano recordings.
+
+`Melody (single note)` follows one dominant pitch at a time using YIN autocorrelation.
+It is cheaper and steadier on solo voice, whistling, or flute, but it cannot represent
+chords: overlapping notes collapse into whichever pitch is loudest.
+
+Neither mode separates instruments. Transcribing a full mixed track will pick up
+whatever is pitched and prominent, not only the piano.
 
 ## Video Export
 
@@ -92,7 +105,11 @@ Key files:
 - `src/SeeMusicClone.App/ViewModels/MainViewModel.cs` - playback, export, and UI state
 - `src/SeeMusicClone.App/Views/BatchRenderWindow.xaml` - batch export dialog
 - `src/SeeMusicClone.Core/Midi/MidiLoader.cs` - MIDI parsing
-- `src/SeeMusicClone.Core/Audio/AudioFileTranscriber.cs` - audio-to-note transcription
+- `src/SeeMusicClone.Core/Midi/MidiWriter.cs` - writes notes back out as a `.mid` file
+- `src/SeeMusicClone.Core/Audio/AudioFileTranscriber.cs` - monophonic audio-to-note transcription
+- `src/SeeMusicClone.Core/Audio/Transcription/BasicPitchTranscriber.cs` - polyphonic piano transcription
+- `src/SeeMusicClone.Core/Audio/Transcription/BasicPitchModel.cs` - ONNX model windowing and inference
+- `src/SeeMusicClone.Core/Audio/Transcription/BasicPitchNoteBuilder.cs` - activations to discrete notes
 - `src/SeeMusicClone.Core/Playback/PlaybackController.cs` - MIDI playback control
 - `src/SeeMusicClone.Core/Rendering/PianoLayout.cs` - shared key layout
 - `src/SeeMusicClone.Core/Rendering/FrameRenderer.cs` - headless frame renderer
@@ -100,10 +117,16 @@ Key files:
 
 ## Dependencies
 
-- `Melanchall.DryWetMidi` for MIDI parsing and playback
-- `NAudio` for microphone capture and audio-file decoding/playback
+- `Melanchall.DryWetMidi` for MIDI parsing, playback, and writing
+- `NAudio` for microphone capture and audio-file decoding/playback/resampling
+- `Microsoft.ML.OnnxRuntime` for neural transcription inference
 - `SkiaSharp` for headless frame rendering during export
 - `ffmpeg` for MP4 encoding
+
+The piano transcription model is Spotify's Basic Pitch (`nmp.onnx`, Apache-2.0, 230 KB).
+It is embedded in `SeeMusicClone.Core` at
+`src/SeeMusicClone.Core/Audio/Transcription/Assets/nmp.onnx`, so there is no separate
+model file to install or download at runtime.
 
 NuGet dependencies are restored automatically by `dotnet restore`.
 
