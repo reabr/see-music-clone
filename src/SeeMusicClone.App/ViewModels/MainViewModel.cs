@@ -305,6 +305,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(OpenFileText));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
                 OnPropertyChanged(nameof(CanSelectTranscriptionMode));
+                OnPropertyChanged(nameof(CanTuneBasicPitch));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -333,6 +334,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SetField(ref _selectedTranscriptionMode, value))
             {
                 OnPropertyChanged(nameof(TranscriptionModeDescription));
+                OnPropertyChanged(nameof(CanTuneBasicPitch));
                 SaveUserSettings();
             }
         }
@@ -341,6 +343,47 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string TranscriptionModeDescription => SelectedTranscriptionMode.Description;
 
     public bool CanSelectTranscriptionMode => !IsAnalyzingAudio;
+
+    public bool CanTuneBasicPitch => !IsAnalyzingAudio && SelectedTranscriptionMode.Mode == TranscriptionMode.Piano;
+
+    private double _onsetThreshold = new BasicPitchOptions().OnsetThreshold;
+
+    /// <summary>Minimum onset activation to start a note. Lower catches soft attacks but also more false/ghost notes.</summary>
+    public double OnsetThreshold
+    {
+        get => _onsetThreshold;
+        set
+        {
+            if (SetField(ref _onsetThreshold, value))
+                SaveUserSettings();
+        }
+    }
+
+    private double _frameThreshold = new BasicPitchOptions().FrameThreshold;
+
+    /// <summary>Minimum frame activation to keep a note sounding. Lower holds decaying tails (and ghost notes) longer.</summary>
+    public double FrameThreshold
+    {
+        get => _frameThreshold;
+        set
+        {
+            if (SetField(ref _frameThreshold, value))
+                SaveUserSettings();
+        }
+    }
+
+    private double _minimumNoteLengthMs = new BasicPitchOptions().MinimumNoteLengthMilliseconds;
+
+    /// <summary>Notes shorter than this are discarded as detection noise (e.g. harmonic/octave ghost notes).</summary>
+    public double MinimumNoteLengthMs
+    {
+        get => _minimumNoteLengthMs;
+        set
+        {
+            if (SetField(ref _minimumNoteLengthMs, value))
+                SaveUserSettings();
+        }
+    }
 
     private string _videoTitle = string.Empty;
 
@@ -794,9 +837,17 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private ITranscriptionEngine GetTranscriptionEngine()
     {
-        return SelectedTranscriptionMode.Mode == TranscriptionMode.Melody
-            ? _melodyTranscriber
-            : _pianoTranscriber ??= new BasicPitchTranscriber();
+        if (SelectedTranscriptionMode.Mode == TranscriptionMode.Melody)
+            return _melodyTranscriber;
+
+        var piano = _pianoTranscriber ??= new BasicPitchTranscriber();
+        piano.Options = piano.Options with
+        {
+            OnsetThreshold = OnsetThreshold,
+            FrameThreshold = FrameThreshold,
+            MinimumNoteLengthMilliseconds = MinimumNoteLengthMs
+        };
+        return piano;
     }
 
     public void Dispose()
@@ -947,6 +998,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
                 ShowNoteLabels = savedShowNoteLabels;
+
+            if (settings?.OnsetThreshold is { } savedOnsetThreshold)
+                OnsetThreshold = Math.Clamp(savedOnsetThreshold, 0.05, 1.0);
+            if (settings?.FrameThreshold is { } savedFrameThreshold)
+                FrameThreshold = Math.Clamp(savedFrameThreshold, 0.05, 1.0);
+            if (settings?.MinimumNoteLengthMs is { } savedMinimumNoteLengthMs)
+                MinimumNoteLengthMs = Math.Clamp(savedMinimumNoteLengthMs, 0, 400);
         }
         catch
         {
@@ -973,7 +1031,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 RightHandColor = ToHex(RightHandColor),
                 TranscriptionMode = SelectedTranscriptionMode.Mode.ToString(),
                 ExportResolution = SelectedExportResolution.DisplayName,
-                ShowNoteLabels = ShowNoteLabels
+                ShowNoteLabels = ShowNoteLabels,
+                OnsetThreshold = OnsetThreshold,
+                FrameThreshold = FrameThreshold,
+                MinimumNoteLengthMs = MinimumNoteLengthMs
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -1037,5 +1098,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? ExportResolution { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
+
+        public double? OnsetThreshold { get; set; }
+
+        public double? FrameThreshold { get; set; }
+
+        public double? MinimumNoteLengthMs { get; set; }
     }
 }

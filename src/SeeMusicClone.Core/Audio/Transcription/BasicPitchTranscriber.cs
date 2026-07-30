@@ -11,8 +11,8 @@ public sealed class BasicPitchTranscriber : ITranscriptionEngine, IDisposable
     private const double DecodeProgressShare = 0.05;
     private const double InferenceProgressShare = 0.9;
 
-    private readonly BasicPitchOptions _options;
     private readonly object _modelLock = new();
+    private BasicPitchOptions _options;
 
     private BasicPitchModel? _model;
     private bool _isDisposed;
@@ -21,6 +21,21 @@ public sealed class BasicPitchTranscriber : ITranscriptionEngine, IDisposable
     {
         _options = options ?? new BasicPitchOptions();
         _options.Validate();
+    }
+
+    /// <summary>
+    /// Tuning knobs for the next <see cref="Transcribe"/> call. Settable independently of the
+    /// cached ONNX session (<see cref="GetModel"/>) so callers can retune per file without paying
+    /// model-construction cost again.
+    /// </summary>
+    public BasicPitchOptions Options
+    {
+        get => _options;
+        set
+        {
+            value.Validate();
+            _options = value;
+        }
     }
 
     public string DisplayName => "Piano (polyphonic)";
