@@ -452,6 +452,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SelectedAudioInputDevice == null)
                 return;
 
+            RefreshAudioInputDevices();
+            if (SelectedAudioInputDevice == null)
+            {
+                StatusText = "No microphone input was found.";
+                return;
+            }
+
             _audioNoteDetector.Start(SelectedAudioInputDevice.DeviceNumber);
             IsListeningForAudio = true;
             _scoreTracker.Reset(Notes);
