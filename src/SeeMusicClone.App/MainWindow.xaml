@@ -371,7 +371,7 @@
                                   Foreground="{StaticResource TextBrush}"
                                   VerticalAlignment="Center"
                                   Margin="12,0,0,0"
-                                  ToolTip="Remove overtone ghost notes (octaves/fifths above loud notes) and re-join held notes split by other key strikes. Re-open the file to apply."/>
+                                  ToolTip="Remove overtone ghost notes (quiet notes an octave or octave + fifth above a louder note). Re-open the file to apply."/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">

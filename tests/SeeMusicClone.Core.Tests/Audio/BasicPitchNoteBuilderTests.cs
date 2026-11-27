@@ -38,8 +38,8 @@ public sealed class BasicPitchNoteBuilderTests
     [Fact]
     public void Build_MergesWeakOnsetOnHeldKeyIntoOneNote()
     {
-        // A weak onset on a key that is still ringing with flat sustain is the model reacting to
-        // another key's attack, not a re-strike: the held note must stay whole.
+        // With the (opt-in) re-trigger merge, a weak onset on a key that is still ringing with flat
+        // sustain is treated as the model reacting to another key's attack: the held note stays whole.
         var onsets = NewMap(60, map =>
         {
             map[5, MiddleCIndex] = 0.97f;
@@ -48,7 +48,7 @@ public sealed class BasicPitchNoteBuilderTests
 
         var frames = NewMap(60, map => Fill(map, MiddleCIndex, 0, 60, 0.8f));
 
-        var notes = BasicPitchNoteBuilder.Build(onsets, frames, new BasicPitchOptions(), FrameDuration);
+        var notes = BasicPitchNoteBuilder.Build(onsets, frames, new BasicPitchOptions { MergeRetriggers = true }, FrameDuration);
 
         var note = Assert.Single(notes);
         Assert.Equal(5 * FrameDuration, note.StartTimeSeconds, 1e-9);

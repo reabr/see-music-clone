@@ -397,8 +397,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private bool _cleanUpPianoNotes = true;
 
     /// <summary>
-    /// Piano clean-up for the next transcription: removes overtone ghost notes and re-joins held
-    /// notes that were split when other keys were struck. Takes effect when a file is opened again.
+    /// Piano clean-up for the next transcription: removes overtone ghost notes (quiet notes an octave,
+    /// octave + fifth... above a louder note). Takes effect when a file is opened again.
     /// </summary>
     public bool CleanUpPianoNotes
     {
@@ -1180,8 +1180,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             OnsetThreshold = OnsetThreshold,
             FrameThreshold = FrameThreshold,
             MinimumNoteLengthMilliseconds = MinimumNoteLengthMs,
-            SuppressOvertones = CleanUpPianoNotes,
-            MergeRetriggers = CleanUpPianoNotes
+            SuppressOvertones = CleanUpPianoNotes
         };
         return piano;
     }

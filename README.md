@@ -86,12 +86,13 @@ resolves note timing to about 12 ms. This is the mode to use for piano recording
 It is cheaper and steadier on solo voice, whistling, or flute, but it cannot represent
 chords: overlapping notes collapse into whichever pitch is loudest.
 
-Basic Pitch is a general-purpose model, and on piano it makes two systematic mistakes:
-a loud note's overtones (an octave, an octave and a fifth, two octaves above) show up as
-extra quieter notes, and a held note gets chopped into repeats whenever another key is
-struck. The `Clean up` option (on by default, next to the tuning sliders) removes both. On
-a piano-like test piece it lifts precision from about 54% to over 90% while keeping about
-90% of the real notes. Turn it off if real octaves go missing; re-open the file to apply.
+Basic Pitch is a general-purpose model, and on piano a loud note's overtones (an octave,
+an octave and a fifth, two octaves above) show up as extra quieter notes. The `Clean up`
+option (on by default, next to the tuning sliders) removes them, and the onset threshold
+defaults to 0.6. Both were tuned on a real solo-piano recording scored against its sheet
+music: F1 went from 0.62 (reference settings) to 0.72. Turn `Clean up` off if real octaves
+go missing; re-open the file to apply. Expect some wrong or missing notes: about 80% of the
+real notes are found, and about a third of the shown notes are still extra.
 
 Neither mode separates instruments. Transcribing a full mixed track will pick up
 whatever is pitched and prominent, not only the piano. For best results use a solo

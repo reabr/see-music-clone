@@ -7,8 +7,8 @@ namespace SeeMusicClone.Core.Tests.Audio;
 /// <summary>
 /// End-to-end accuracy guard: a ballad-style piece (held bass, right-hand arpeggios, some real
 /// bass octaves) synthesized with piano-like overtones and inharmonicity, run through the real
-/// Basic Pitch model. Raw Basic Pitch scores about 54% precision here because overtones and
-/// re-triggered held notes show up as extra notes; the clean-up passes must fix that.
+/// Basic Pitch model. Raw Basic Pitch (reference settings) scores about 54% precision here because
+/// overtones show up as extra notes; the defaults (overtone removal, onset 0.6) must fix that.
 /// </summary>
 public sealed class TranscriptionAccuracyTests
 {
@@ -39,7 +39,7 @@ public sealed class TranscriptionAccuracyTests
         var (path, expected) = WriteBalladPiece();
         try
         {
-            using var raw = new BasicPitchTranscriber(new BasicPitchOptions { SuppressOvertones = false, MergeRetriggers = false });
+            using var raw = new BasicPitchTranscriber(new BasicPitchOptions { SuppressOvertones = false, OnsetThreshold = 0.5 });
             using var cleaned = new BasicPitchTranscriber();
             var (rawPrecision, _) = Score(raw.Transcribe(path).Notes, expected);
             var (cleanPrecision, _) = Score(cleaned.Transcribe(path).Notes, expected);

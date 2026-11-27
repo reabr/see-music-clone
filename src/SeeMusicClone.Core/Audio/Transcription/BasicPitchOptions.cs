@@ -3,13 +3,17 @@ using SeeMusicClone.Core.Models;
 namespace SeeMusicClone.Core.Audio.Transcription;
 
 /// <summary>
-/// Tuning knobs for the Basic Pitch note builder. Defaults match the reference implementation,
-/// which was tuned on solo piano among other instruments.
+/// Tuning knobs for the Basic Pitch note builder. Defaults start from the reference implementation
+/// and were re-tuned on a real solo-piano recording scored against its sheet music
+/// (onset threshold 0.6, overtone removal on, re-trigger merge off).
 /// </summary>
 public sealed record BasicPitchOptions
 {
-    /// <summary>Minimum onset activation for a peak to start a note. Lower catches soft attacks and more false notes.</summary>
-    public double OnsetThreshold { get; init; } = 0.5;
+    /// <summary>
+    /// Minimum onset activation for a peak to start a note. Lower catches soft attacks and more false notes.
+    /// 0.6 (reference: 0.5) scored best on a real piano recording: fewer false notes, same recall.
+    /// </summary>
+    public double OnsetThreshold { get; init; } = 0.6;
 
     /// <summary>Minimum frame activation for a note to keep sounding. Lower holds decaying piano tails longer.</summary>
     public double FrameThreshold { get; init; } = 0.3;
@@ -52,8 +56,10 @@ public sealed record BasicPitchOptions
 
     /// <summary>
     /// Join a held note that was split into repeats because other keys were struck while it rang.
+    /// Off by default: on real piano music with repeated chords (re-striking the same keys every
+    /// eighth note) it merged real notes away and halved recall. It only helped on synthetic tones.
     /// </summary>
-    public bool MergeRetriggers { get; init; } = true;
+    public bool MergeRetriggers { get; init; }
 
     /// <summary>Sustain energy rise needed at a same-key boundary to count as a real re-strike.</summary>
     public double RetriggerMinimumRise { get; init; } = 0.22;
