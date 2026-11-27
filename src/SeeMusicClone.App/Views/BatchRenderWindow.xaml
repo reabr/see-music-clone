@@ -81,13 +81,6 @@
             <Setter Property="Padding" Value="8,6"/>
         </Style>
 
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="#101012"/>
-            <Setter Property="Foreground" Value="#111111"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}"/>
-            <Setter Property="Padding" Value="6,5"/>
-        </Style>
-
         <Style TargetType="Slider">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
