@@ -7,7 +7,10 @@ public enum TranscriptionMode
     Piano,
 
     /// <summary>Single-pitch tracking. Cheaper, and steadier on solo voice, whistling or flute.</summary>
-    Melody
+    Melody,
+
+    /// <summary>Piano-specific Transkun model in a separate Python environment. Most accurate on piano.</summary>
+    PianoTranskun
 }
 
 /// <summary>An entry in the transcription mode picker.</summary>

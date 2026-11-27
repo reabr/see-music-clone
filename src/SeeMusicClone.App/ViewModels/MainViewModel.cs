@@ -36,6 +36,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly AudioNoteDetector _audioNoteDetector = new();
     private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly AudioFileTranscriber _melodyTranscriber = new();
+    private readonly TranskunTranscriber _transkunTranscriber = new();
+    private string? _transkunPythonPath;
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
@@ -328,6 +330,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             TranscriptionMode.Piano,
             "Piano (chords)",
             "Neural polyphonic transcription. Detects several notes at once, so chords survive."),
+        new TranscriptionModeOption(
+            TranscriptionMode.PianoTranskun,
+            "Piano – best (Transkun)",
+            "Piano-specific model, far more accurate on piano recordings. Needs a one-time setup (tools\\setup-transkun.ps1) and takes about half the song's length to analyze."),
         new TranscriptionModeOption(
             TranscriptionMode.Melody,
             "Melody (single note)",
@@ -778,6 +784,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             StatusText = GetIdleStatusText();
         }
+        catch (TranskunNotInstalledException)
+        {
+            OfferTranskunSetup();
+            StatusText = "Transkun is not set up yet.";
+        }
         catch (Exception ex)
         {
             MessageBox.Show($"Could not load file:\n{ex.Message}", "Error",
@@ -893,6 +904,33 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
 
         return saved;
+    }
+
+    /// <summary>Explains the one-time Transkun setup, or lets the user point at an existing python.exe.</summary>
+    private void OfferTranskunSetup()
+    {
+        var answer = MessageBox.Show(
+            "The \"Piano – best (Transkun)\" mode needs a one-time setup (about 1 GB, several minutes, needs Python 3.10-3.12):\n\n" +
+            "    powershell -ExecutionPolicy Bypass -File tools\\setup-transkun.ps1\n\n" +
+            $"It creates {TranskunTranscriber.DefaultEnvironmentFolder}. Then open the file again.\n\n" +
+            "Already have a Python with Transkun installed? Click Yes to locate its python.exe.",
+            "Transkun setup needed",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Python (python.exe)|python.exe|Programs (*.exe)|*.exe",
+            Title = "Locate python.exe of the Transkun environment"
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            _transkunPythonPath = dialog.FileName;
+            SaveUserSettings();
+            StatusText = "Transkun Python set. Open the file again.";
+        }
     }
 
     private static string? LocateAudiveris()
@@ -1174,6 +1212,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (SelectedTranscriptionMode.Mode == TranscriptionMode.Melody)
             return _melodyTranscriber;
 
+        if (SelectedTranscriptionMode.Mode == TranscriptionMode.PianoTranskun)
+        {
+            _transkunTranscriber.PythonPath = _transkunPythonPath;
+            return _transkunTranscriber;
+        }
+
         var piano = _pianoTranscriber ??= new BasicPitchTranscriber();
         piano.Options = piano.Options with
         {
@@ -1350,6 +1394,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (!string.IsNullOrWhiteSpace(settings?.AudiverisPath))
                 _audiverisPath = settings.AudiverisPath;
 
+            if (!string.IsNullOrWhiteSpace(settings?.TranskunPythonPath))
+                _transkunPythonPath = settings.TranskunPythonPath;
+
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
 
@@ -1399,6 +1446,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
                 AudiverisPath = _audiverisPath,
+                TranskunPythonPath = _transkunPythonPath,
                 ShowNoteLabels = ShowNoteLabels,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
@@ -1475,6 +1523,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowSourceVideo { get; set; }
 
         public string? AudiverisPath { get; set; }
+
+        public string? TranskunPythonPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
 

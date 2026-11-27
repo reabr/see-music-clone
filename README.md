@@ -78,6 +78,22 @@ location are remembered in `%LOCALAPPDATA%\SeeMusicClone\settings.json`.
 
 ## Transcription Modes
 
+`Piano – best (Transkun)` runs [Transkun V2](https://github.com/Yujia-Yan/Transkun) (MIT
+licence), a model trained only on piano. On a real solo-piano recording scored against its
+sheet music it found the notes with F1 0.99, against 0.92 for `Piano (chords)`, including the
+melody notes the general model drops. It runs in a separate Python environment that you set
+up once (about 1 GB, several minutes, needs Python 3.10-3.12 and internet):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\setup-transkun.ps1
+```
+
+This creates `%LOCALAPPDATA%\SeeMusicClone\transkun-env`. If you choose this mode before
+setting it up, the app explains the step or lets you point it at an existing `python.exe`
+with Transkun installed. Analysis takes about half the song's length on a typical CPU. If pip
+fails with "No such file or directory" deep inside `torch`, Windows long paths are off: run
+the script with `-EnvironmentFolder C:\tk-env` and point the app at `C:\tk-env\Scripts\python.exe`.
+
 `Piano (chords)` runs Spotify's Basic Pitch neural model, embedded in the app. It is
 polyphonic, so several notes sounding at once are transcribed separately, and it
 resolves note timing to about 12 ms. This is the mode to use for piano recordings.
@@ -178,6 +194,8 @@ Key files:
 - `src/SeeMusicClone.Core/Audio/Transcription/BasicPitchModel.cs` - ONNX model windowing and inference
 - `src/SeeMusicClone.Core/Audio/Transcription/BasicPitchNoteBuilder.cs` - activations to discrete notes
 - `src/SeeMusicClone.Core/Audio/Transcription/NoteCleanup.cs` - removes overtone ghosts and re-joins split held notes
+- `src/SeeMusicClone.Core/Audio/Transcription/TranskunTranscriber.cs` - runs Transkun in its Python environment
+- `tools/setup-transkun.ps1` - one-time setup of the Transkun environment
 - `src/SeeMusicClone.Core/Playback/PlaybackController.cs` - MIDI playback control
 - `src/SeeMusicClone.Core/Rendering/PianoLayout.cs` - shared key layout
 - `src/SeeMusicClone.Core/Rendering/FrameRenderer.cs` - headless frame renderer
@@ -196,6 +214,8 @@ Key files:
 - `Microsoft.ML.OnnxRuntime` for neural transcription inference
 - `SkiaSharp` for headless frame rendering during export
 - `ffmpeg` for MP4 encoding
+- Transkun (optional, MIT, installed by `tools/setup-transkun.ps1` with PyTorch into its own
+  Python environment) for the most accurate piano transcription
 - Audiveris (optional, separate install, AGPL) for reading pictures and PDFs of sheet music.
   It is run as a separate program and is not bundled
 
