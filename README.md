@@ -24,6 +24,9 @@ YouTube-ready MP4 videos with sound.
 - Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
 - Songs opened from a video can show that video picture-in-picture in the export
 - Cancel any export; progress shows an estimate of the time left
+- Left/right hand colours follow the hands, not a fixed split at middle C
+- Video look: glowing notes, light bursts and sparks on key hits, gradient or picture
+  background, and a watermark (e.g. your channel name)
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
@@ -114,6 +117,27 @@ Neither mode separates instruments. Transcribing a full mixed track will pick up
 whatever is pitched and prominent, not only the piano. For best results use a solo
 piano recording without vocals, strings, or heavy reverb.
 
+## Hands And Video Look
+
+Note colours follow the hand that plays them. Sheet music says it directly (top staff =
+right hand), and piano MIDI files with one track per hand are read the same way. For audio
+transcriptions and single-track MIDI the app follows both hands through the piece: notes
+struck together are split into a left and right part at the point that keeps each hand close
+to where it was playing and within reach. On a real ballad recording this put every note in
+the right hand, where the old split at middle C got 22% wrong (left-hand chords above C4).
+`Save MIDI` writes one track per hand so the hands survive a round trip.
+
+Under `Export`:
+
+- `Effects` - shaded, glowing notes, a light burst where each note hits the keys, sparks
+  flying up, and a glowing line along the keyboard. The sparks are computed from the time
+  alone, so the live view matches the video and re-exports are identical.
+- `Background` - a picture behind the falling notes, cropped to fill and dimmed so the notes
+  stay readable. Click again to change or remove it. Without one, a dark gradient is used.
+- Watermark box - text such as your channel name, shown in the top-right corner.
+
+These settings are remembered and also used by `Batch Render`, together with your hand colours.
+
 ## Sheet Music
 
 MusicXML files (`.musicxml`, `.xml`, `.mxl`) open directly: notes, chords, ties, both
@@ -198,7 +222,9 @@ Key files:
 - `tools/setup-transkun.ps1` - one-time setup of the Transkun environment
 - `src/SeeMusicClone.Core/Playback/PlaybackController.cs` - MIDI playback control
 - `src/SeeMusicClone.Core/Rendering/PianoLayout.cs` - shared key layout
-- `src/SeeMusicClone.Core/Rendering/FrameRenderer.cs` - headless frame renderer
+- `src/SeeMusicClone.Core/Rendering/FrameRenderer.cs` - headless frame renderer (effects, background, watermark)
+- `src/SeeMusicClone.Core/Rendering/HandAssigner.cs` - decides left/right hand per note
+- `src/SeeMusicClone.Core/Rendering/HitEffects.cs` - deterministic key-hit sparks
 - `src/SeeMusicClone.Core/Batch/BatchRenderer.cs` - ffmpeg video export pipeline (audio mux, video overlay, cancel)
 - `src/SeeMusicClone.Core/Audio/MidiAudioRenderer.cs` - MIDI to WAV with a SoundFont for exports
 - `src/SeeMusicClone.Core/Media/MediaAudioExtractor.cs` - pulls the soundtrack out of video files

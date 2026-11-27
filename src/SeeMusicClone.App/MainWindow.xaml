@@ -498,6 +498,22 @@
                                 Command="{Binding ChooseSoundFontCommand}"
                                 Style="{StaticResource QuietButton}"
                                 ToolTip="{Binding SoundFontToolTip}"/>
+                        <CheckBox Content="Effects"
+                                  IsChecked="{Binding ShowEffects}"
+                                  Foreground="{StaticResource TextBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="12,0,0,0"
+                                  ToolTip="Glowing notes, light bursts and sparks where notes hit the keys (live and in exports)"/>
+                        <Button Content="{Binding BackgroundButtonText}"
+                                Command="{Binding ChooseBackgroundCommand}"
+                                Style="{StaticResource QuietButton}"
+                                Margin="12,0,0,0"
+                                ToolTip="Picture behind the falling notes, dimmed so notes stay readable. Click again to change or remove."/>
+                        <TextBox Text="{Binding WatermarkText, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="150"
+                                 Margin="8,0,0,0"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="Watermark text (e.g. your channel name) shown in the top-right corner of the video. Leave empty for none."/>
                         <CheckBox Content="Show video"
                                   IsChecked="{Binding ShowSourceVideo}"
                                   IsEnabled="{Binding CanShowSourceVideo}"
@@ -580,7 +596,10 @@
                                           NoteSpeed="{Binding NoteSpeed}"
                                           LeftHandColor="{Binding LeftHandColor}"
                                           RightHandColor="{Binding RightHandColor}"
-                                          NoteJudgements="{Binding NoteJudgements}"/>
+                                          NoteJudgements="{Binding NoteJudgements}"
+                                          ShowEffects="{Binding ShowEffects}"
+                                          BackgroundImagePath="{Binding BackgroundImagePath}"
+                                          WatermarkText="{Binding WatermarkText}"/>
 
             <Border Grid.Row="1"
                     Margin="1,0,1,1"

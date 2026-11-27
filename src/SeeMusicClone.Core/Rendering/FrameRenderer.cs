@@ -3,7 +3,12 @@ using SeeMusicClone.Core.Models;
 
 namespace SeeMusicClone.Core.Rendering;
 
-public sealed class FrameRenderer
+/// <summary>
+/// Draws video frames (falling notes + keyboard) with SkiaSharp for MP4 export. Optional effects:
+/// shaded glowing notes, a light burst and sparks where notes hit the keys, a gradient or image
+/// background, and a channel watermark.
+/// </summary>
+public sealed class FrameRenderer : IDisposable
 {
     public int Width { get; }
     public int Height { get; }
@@ -13,12 +18,41 @@ public sealed class FrameRenderer
     public SKColor RightHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultRightHandColor);
     public bool ShowNoteLabels { get; set; } = true;
 
-    private static readonly SKColor BackgroundColor = new(18, 18, 24);
+    /// <summary>Glow, key-hit light bursts and sparks. Off gives the plain classic look.</summary>
+    public bool ShowEffects { get; set; } = true;
+
+    /// <summary>Optional text (e.g. channel name) drawn in the top-right corner.</summary>
+    public string? WatermarkText { get; set; }
+
+    /// <summary>Optional background picture behind the falling notes, dimmed for readability.</summary>
+    public string? BackgroundImagePath
+    {
+        get => _backgroundImagePath;
+        set
+        {
+            if (_backgroundImagePath == value)
+                return;
+            _backgroundImagePath = value;
+            _backgroundImage?.Dispose();
+            _backgroundImage = null;
+            _backgroundLoaded = false;
+        }
+    }
+
+    private static readonly SKColor BackgroundTop = new(24, 22, 34);
+    private static readonly SKColor BackgroundBottom = new(10, 10, 14);
     private static readonly SKColor WhiteKeyColor = new(250, 250, 250);
     private static readonly SKColor BlackKeyColor = new(20, 20, 20);
     private static readonly SKColor LabelColor = new(70, 70, 76, 150);
     private static readonly SKTypeface LabelTypeface =
         SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+
+    // Background pictures are darkened this much so notes stay readable on any image.
+    private const byte BackgroundImageDim = 150;
+
+    private string? _backgroundImagePath;
+    private SKBitmap? _backgroundImage;
+    private bool _backgroundLoaded;
 
     public FrameRenderer(int width, int height)
     {
@@ -27,12 +61,18 @@ public sealed class FrameRenderer
         KeyboardHeight = height * 0.18;
     }
 
+    public void Dispose()
+    {
+        _backgroundImage?.Dispose();
+        _backgroundImage = null;
+    }
+
     /// <summary>Renders a static title card (e.g. song name) as raw BGRA8888 bytes, same format as RenderFrame.</summary>
     public byte[] RenderTitleFrame(string title)
     {
         using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
-        canvas.Clear(BackgroundColor);
+        DrawBackground(canvas, Height);
 
         using var typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
         using var titlePaint = new SKPaint
@@ -63,11 +103,8 @@ public sealed class FrameRenderer
         var lineHalfWidth = Math.Min(maxWidth, titlePaint.MeasureText(title) + Height * 0.06f) / 2f;
         canvas.DrawLine(Width / 2f - lineHalfWidth, lineY, Width / 2f + lineHalfWidth, lineY, accentPaint);
 
-        using var image = surface.Snapshot();
-        using var pixmap = image.PeekPixels();
-        var bytes = new byte[pixmap.BytesSize];
-        System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), bytes, 0, bytes.Length);
-        return bytes;
+        DrawWatermark(canvas);
+        return ToBytes(surface);
     }
 
     /// <summary>Renders a single frame at the given playback time and returns raw BGRA8888 bytes.</summary>
@@ -75,13 +112,15 @@ public sealed class FrameRenderer
     {
         using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
-        canvas.Clear(BackgroundColor);
 
         double fallAreaHeight = Height - KeyboardHeight;
+        DrawBackground(canvas, (float)fallAreaHeight);
+
         var keys = PianoLayout.Compute(Width, KeyboardHeight);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(notes);
         var activeKeyStates = ActiveNoteCalculator.GetActiveKeyStates(notes, timeSeconds);
+        float whiteKeyWidth = (float)keys.Where(k => !k.IsBlack).Average(k => k.Width);
 
         using (var paint = new SKPaint { IsAntialias = true })
         {
@@ -97,7 +136,7 @@ public sealed class FrameRenderer
                 if (noteBottomY < 0 || visualNoteTopY > fallAreaHeight) continue; // off-screen
                 if (!keyByNote.TryGetValue(note.NoteNumber, out var key)) continue;
 
-                var color = GetNoteColor(note.NoteNumber);
+                var color = GetNoteColor(note.IsRightHand);
                 double headHeightPx = Math.Min(fullHeightPx, NoteRenderStyle.MaxHeadSeconds * NoteSpeedPixelsPerSecond);
                 double headTopY = noteBottomY - headHeightPx;
                 double visualHeadTopY = Math.Max(headTopY, visualNoteTopY);
@@ -117,21 +156,26 @@ public sealed class FrameRenderer
                         canvas.DrawRoundRect(tailRect, 2, 2, paint);
                 }
 
-                paint.Color = color;
                 var headRect = new SKRect(
                     (float)(key.X + 1),
                     (float)Math.Max(0, visualHeadTopY),
                     (float)(key.X + key.Width - 1),
                     (float)Math.Min(fallAreaHeight, noteBottomY));
                 if (headRect.Height > 0)
-                    canvas.DrawRoundRect(headRect, 4, 4, paint);
+                    DrawNoteHead(canvas, paint, headRect, color);
             }
+
+            if (ShowEffects)
+                DrawHitEffects(canvas, notes, timeSeconds, keyByNote, activeKeyStates, (float)fallAreaHeight, whiteKeyWidth);
 
             // Keyboard: white keys first, then black keys on top.
             double keyboardTop = fallAreaHeight;
             using var labelPaint = ShowNoteLabels
                 ? new SKPaint { IsAntialias = true, Color = LabelColor, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
                 : null;
+
+            paint.Color = new SKColor(12, 12, 16);
+            canvas.DrawRect(new SKRect(0, (float)keyboardTop, Width, Height), paint);
 
             foreach (var key in keys.Where(k => !k.IsBlack))
             {
@@ -140,7 +184,7 @@ public sealed class FrameRenderer
                 var keyTop = keyboardTop + offset;
                 DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width - 1, Height - keyTop, state, 6);
 
-                paint.Color = state == null ? WhiteKeyColor : Blend(WhiteKeyColor, GetNoteColor(key.NoteNumber), 0.52 * state.GlowAmount);
+                paint.Color = state == null ? WhiteKeyColor : Blend(WhiteKeyColor, GetNoteColor(state.IsRightHand), 0.52 * state.GlowAmount);
                 canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
 
                 paint.Color = new SKColor(180, 180, 180);
@@ -166,27 +210,208 @@ public sealed class FrameRenderer
                 var keyTop = keyboardTop + offset;
                 DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width, key.Height, state, 5);
 
-                paint.Color = state == null ? BlackKeyColor : Blend(BlackKeyColor, GetNoteColor(key.NoteNumber), 0.72 * state.GlowAmount);
+                paint.Color = state == null ? BlackKeyColor : Blend(BlackKeyColor, GetNoteColor(state.IsRightHand), 0.72 * state.GlowAmount);
                 canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width), (float)(keyTop + key.Height)), paint);
             }
+
+            if (ShowEffects)
+                DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
         }
 
-        // Raw BGRA pixel bytes, ready to pipe into ffmpeg's rawvideo input.
-        using var image = surface.Snapshot();
-        using var pixmap = image.PeekPixels();
-        var bytes = new byte[pixmap.BytesSize];
-        System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), bytes, 0, bytes.Length);
-        return bytes;
+        DrawWatermark(canvas);
+        return ToBytes(surface);
     }
 
-    private SKColor GetNoteColor(int noteNumber)
+    private void DrawNoteHead(SKCanvas canvas, SKPaint paint, SKRect rect, SKColor color)
     {
-        var color = NoteColorPalette.GetRgb(
-            noteNumber,
-            (LeftHandColor.Red, LeftHandColor.Green, LeftHandColor.Blue),
-            (RightHandColor.Red, RightHandColor.Green, RightHandColor.Blue));
-        return new SKColor(color.R, color.G, color.B);
+        if (!ShowEffects)
+        {
+            paint.Color = color;
+            canvas.DrawRoundRect(rect, 4, 4, paint);
+            return;
+        }
+
+        // Soft halo behind the note.
+        using (var glow = new SKPaint
+        {
+            IsAntialias = true,
+            Color = color.WithAlpha(90),
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(2f, rect.Width * 0.18f))
+        })
+        {
+            canvas.DrawRoundRect(rect, 5, 5, glow);
+        }
+
+        // Light top edge to darker bottom, like a lit glossy block.
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(rect.Left, rect.Top),
+            new SKPoint(rect.Left, rect.Bottom),
+            new[] { Lighten(color, 0.35), color, Darken(color, 0.22) },
+            new[] { 0f, 0.45f, 1f },
+            SKShaderTileMode.Clamp);
+        paint.Shader = shader;
+        paint.Color = SKColors.White;
+        canvas.DrawRoundRect(rect, 4, 4, paint);
+        paint.Shader = null;
     }
+
+    /// <summary>Light burst where notes meet the keys, plus sparks flying up.</summary>
+    private void DrawHitEffects(
+        SKCanvas canvas,
+        IReadOnlyList<PianoNote> notes,
+        double timeSeconds,
+        IReadOnlyDictionary<int, KeyRect> keyByNote,
+        IReadOnlyDictionary<int, ActiveKeyState> activeKeyStates,
+        float keyboardTop,
+        float whiteKeyWidth)
+    {
+        using var paint = new SKPaint { IsAntialias = true };
+
+        foreach (var (noteNumber, state) in activeKeyStates)
+        {
+            if (state.GlowAmount <= 0 || !keyByNote.TryGetValue(noteNumber, out var key))
+                continue;
+
+            float cx = (float)(key.X + key.Width / 2);
+            float radius = whiteKeyWidth * (1.6f + 0.8f * (float)state.PressAmount);
+            var color = GetNoteColor(state.IsRightHand);
+            using var shader = SKShader.CreateRadialGradient(
+                new SKPoint(cx, keyboardTop),
+                radius,
+                new[] { color.WithAlpha((byte)(170 * state.GlowAmount)), color.WithAlpha(0) },
+                null,
+                SKShaderTileMode.Clamp);
+            paint.Shader = shader;
+            canvas.DrawOval(new SKRect(cx - radius, keyboardTop - radius, cx + radius, keyboardTop + radius * 0.35f), paint);
+            paint.Shader = null;
+        }
+
+        // Sparks add light (Plus blend) so they glow on dark backgrounds instead of greying them.
+        using var sparkGlow = new SKPaint
+        {
+            IsAntialias = true,
+            BlendMode = SKBlendMode.Plus,
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(1.5f, whiteKeyWidth * 0.12f))
+        };
+        using var sparkCore = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Plus };
+        foreach (var spark in HitEffects.GetSparks(notes, timeSeconds))
+        {
+            if (!keyByNote.TryGetValue(spark.NoteNumber, out var key))
+                continue;
+
+            float x = (float)(key.X + key.Width / 2 + spark.OffsetX * whiteKeyWidth);
+            float y = keyboardTop - (float)(spark.Rise * keyboardTop);
+            float r = Math.Max(1.2f, (float)(spark.Size * whiteKeyWidth));
+            byte alpha = (byte)(255 * Math.Clamp(spark.Alpha, 0, 1));
+            var color = GetNoteColor(spark.IsRightHand);
+
+            sparkGlow.Color = color.WithAlpha(alpha);
+            canvas.DrawCircle(x, y, r * 2.2f, sparkGlow);
+            sparkCore.Color = Lighten(color, 0.6).WithAlpha(alpha);
+            canvas.DrawCircle(x, y, r * 0.7f, sparkCore);
+        }
+    }
+
+    /// <summary>Thin glowing line along the top of the keyboard, brighter while keys are down.</summary>
+    private void DrawHitLine(SKCanvas canvas, float y, bool anyActive)
+    {
+        var mid = Blend(LeftHandColor, RightHandColor, 0.5);
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(0, y),
+            new SKPoint(Width, y),
+            new[] { LeftHandColor.WithAlpha(0), LeftHandColor, mid, RightHandColor, RightHandColor.WithAlpha(0) },
+            new[] { 0f, 0.2f, 0.5f, 0.8f, 1f },
+            SKShaderTileMode.Clamp);
+        using var paint = new SKPaint
+        {
+            IsAntialias = true,
+            Shader = shader,
+            StrokeWidth = Math.Max(2f, Height * 0.0025f),
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Solid, Math.Max(2f, Height * 0.004f)),
+            Color = SKColors.White.WithAlpha(anyActive ? (byte)230 : (byte)120)
+        };
+        canvas.DrawLine(0, y, Width, y, paint);
+    }
+
+    private void DrawBackground(SKCanvas canvas, float fallAreaHeight)
+    {
+        var image = GetBackgroundImage();
+        if (image != null)
+        {
+            // Cover the frame (crop, never stretch), then darken.
+            float scale = Math.Max((float)Width / image.Width, (float)Height / image.Height);
+            float w = image.Width * scale, h = image.Height * scale;
+            var dest = new SKRect((Width - w) / 2, (Height - h) / 2, (Width + w) / 2, (Height + h) / 2);
+            using var imagePaint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
+            canvas.DrawBitmap(image, dest, imagePaint);
+            using var dim = new SKPaint { Color = new SKColor(0, 0, 0, BackgroundImageDim) };
+            canvas.DrawRect(new SKRect(0, 0, Width, Height), dim);
+            return;
+        }
+
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(0, 0),
+            new SKPoint(0, fallAreaHeight),
+            new[] { BackgroundTop, BackgroundBottom },
+            null,
+            SKShaderTileMode.Clamp);
+        using var paint = new SKPaint { Shader = shader };
+        canvas.DrawRect(new SKRect(0, 0, Width, Height), paint);
+    }
+
+    private SKBitmap? GetBackgroundImage()
+    {
+        if (_backgroundLoaded)
+            return _backgroundImage;
+
+        _backgroundLoaded = true;
+        if (string.IsNullOrWhiteSpace(_backgroundImagePath) || !File.Exists(_backgroundImagePath))
+            return null;
+
+        // A broken image file must not fail the export; it just falls back to the gradient.
+        try
+        {
+            _backgroundImage = SKBitmap.Decode(_backgroundImagePath);
+        }
+        catch (Exception)
+        {
+            _backgroundImage = null;
+        }
+
+        return _backgroundImage;
+    }
+
+    private void DrawWatermark(SKCanvas canvas)
+    {
+        if (string.IsNullOrWhiteSpace(WatermarkText))
+            return;
+
+        using var typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+        using var paint = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = typeface,
+            TextSize = Math.Max(14f, Math.Min(Width, Height) * 0.032f),
+            Color = SKColors.White.WithAlpha(170),
+            TextAlign = SKTextAlign.Right
+        };
+        using var shadow = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = typeface,
+            TextSize = paint.TextSize,
+            Color = SKColors.Black.WithAlpha(150),
+            TextAlign = SKTextAlign.Right,
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, paint.TextSize * 0.12f)
+        };
+
+        float margin = Math.Min(Width, Height) * 0.03f;
+        float baseline = margin - paint.FontMetrics.Ascent;
+        canvas.DrawText(WatermarkText, Width - margin + 1, baseline + 1, shadow);
+        canvas.DrawText(WatermarkText, Width - margin, baseline, paint);
+    }
+
+    private SKColor GetNoteColor(bool isRightHand) => isRightHand ? RightHandColor : LeftHandColor;
 
     private static float GetPressOffset(ActiveKeyState? state)
     {
@@ -217,6 +442,16 @@ public sealed class FrameRenderer
         canvas.DrawRoundRect(rect, cornerRadius, cornerRadius, paint);
     }
 
+    private static byte[] ToBytes(SKSurface surface)
+    {
+        // Raw BGRA pixel bytes, ready to pipe into ffmpeg's rawvideo input.
+        using var image = surface.Snapshot();
+        using var pixmap = image.PeekPixels();
+        var bytes = new byte[pixmap.BytesSize];
+        System.Runtime.InteropServices.Marshal.Copy(pixmap.GetPixels(), bytes, 0, bytes.Length);
+        return bytes;
+    }
+
     private static SKColor Blend(SKColor from, SKColor to, double amount)
     {
         amount = Math.Clamp(amount, 0.0, 1.0);
@@ -226,6 +461,10 @@ public sealed class FrameRenderer
             (byte)(from.Green * inverse + to.Green * amount),
             (byte)(from.Blue * inverse + to.Blue * amount));
     }
+
+    private static SKColor Lighten(SKColor c, double amount) => Blend(c, SKColors.White, amount);
+
+    private static SKColor Darken(SKColor c, double amount) => Blend(c, SKColors.Black, amount);
 
     private static SKColor ToSkColor((byte R, byte G, byte B) color)
     {

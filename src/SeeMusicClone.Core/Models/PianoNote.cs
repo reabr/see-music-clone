@@ -18,7 +18,29 @@ public sealed class PianoNote
 
     public int Channel { get; init; }
 
+    /// <summary>Hand that plays the note, from the score, the MIDI tracks, or <c>HandAssigner</c>.</summary>
+    public Hand Hand { get; init; }
+
+    /// <summary>Right hand if known; otherwise the classic split at middle C.</summary>
+    public bool IsRightHand => Hand switch
+    {
+        Hand.Right => true,
+        Hand.Left => false,
+        _ => NoteNumber >= PianoLayoutHelper.MiddleC
+    };
+
     public bool IsBlackKey => PianoLayoutHelper.IsBlackKey(NoteNumber);
+
+    /// <summary>Same note with a different hand (notes are immutable).</summary>
+    public PianoNote WithHand(Hand hand) => new()
+    {
+        NoteNumber = NoteNumber,
+        StartTimeSeconds = StartTimeSeconds,
+        DurationSeconds = DurationSeconds,
+        Velocity = Velocity,
+        Channel = Channel,
+        Hand = hand
+    };
 }
 
 /// <summary>Small static helper shared by layout/rendering code.</summary>
@@ -39,6 +61,7 @@ public static class PianoLayoutHelper
     /// <summary>Letter name only (e.g. "C", "F#"), no octave — used for on-key labels.</summary>
     public static string GetNoteLetterName(int midiNoteNumber) => NoteLetterNames[midiNoteNumber % 12];
 
+    public const int MiddleC = 60;      // C4
     public const int LowestNote = 21;  // A0
     public const int HighestNote = 108; // C8
     public const int KeyCount = HighestNote - LowestNote + 1; // 88

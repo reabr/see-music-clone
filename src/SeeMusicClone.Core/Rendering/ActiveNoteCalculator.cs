@@ -74,7 +74,7 @@ public static class ActiveNoteCalculator
         return new ActiveKeyState
         {
             NoteNumber = note.NoteNumber,
-            IsRightHand = note.NoteNumber >= NoteColorPalette.HandSplitNoteNumber,
+            IsRightHand = note.IsRightHand,
             PressAmount = Math.Clamp(pressAmount, 0.0, 1.0),
             GlowAmount = Math.Clamp(glowAmount, 0.0, 1.0)
         };

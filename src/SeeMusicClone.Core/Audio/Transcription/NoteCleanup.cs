@@ -139,7 +139,8 @@ public static class NoteCleanup
         StartTimeSeconds = first.StartTimeSeconds,
         DurationSeconds = Math.Max(first.EndTimeSeconds, second.EndTimeSeconds) - first.StartTimeSeconds,
         Velocity = Math.Max(first.Velocity, second.Velocity),
-        Channel = first.Channel
+        Channel = first.Channel,
+        Hand = first.Hand
     };
 
     private static int ToFrame(double seconds, double frameDurationSeconds) =>

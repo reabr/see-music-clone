@@ -43,6 +43,15 @@ public sealed class BatchRenderOptions
     /// </summary>
     public string? OverlayVideoPath { get; set; }
 
+    /// <summary>Glowing notes, light bursts and sparks where notes hit the keys.</summary>
+    public bool ShowEffects { get; set; } = true;
+
+    /// <summary>Optional picture behind the falling notes (cropped to fill, dimmed). Null = dark gradient.</summary>
+    public string? BackgroundImagePath { get; set; }
+
+    /// <summary>Optional text such as a channel name, drawn in the top-right corner.</summary>
+    public string? WatermarkText { get; set; }
+
     /// <summary>x264 constant rate factor: lower is sharper and bigger. 18 is visually lossless.</summary>
     public int Crf { get; set; } = 20;
 

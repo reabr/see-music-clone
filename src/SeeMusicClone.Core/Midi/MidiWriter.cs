@@ -39,7 +39,26 @@ public static class MidiWriter
             new TicksPerQuarterNoteTimeDivision(TicksPerQuarterNote),
             Tempo.FromBeatsPerMinute(beatsPerMinute));
 
-        var midiNotes = new List<Note>(notes.Count);
+        // One track per hand (right first, like notation software exports) so the hands survive a
+        // round trip; MidiLoader reads two such tracks back as right and left hand.
+        bool hasHands = notes.Any(n => n.Hand != Hand.Unknown);
+        var tracks = hasHands
+            ? new[] { notes.Where(n => n.IsRightHand), notes.Where(n => !n.IsRightHand) }
+            : new[] { notes.AsEnumerable() };
+
+        var chunks = tracks
+            .Select(trackNotes => ToMidiNotes(trackNotes, tempoMap).ToTrackChunk())
+            .Where(chunk => chunk.Events.Count > 0)
+            .ToArray();
+
+        var midiFile = new MidiFile(chunks.Length > 0 ? chunks : new[] { new TrackChunk() });
+        midiFile.ReplaceTempoMap(tempoMap);
+        midiFile.Write(filePath, overwriteFile: true);
+    }
+
+    private static List<Note> ToMidiNotes(IEnumerable<PianoNote> notes, TempoMap tempoMap)
+    {
+        var midiNotes = new List<Note>();
 
         foreach (var note in notes)
         {
@@ -58,9 +77,7 @@ public static class MidiWriter
             });
         }
 
-        var midiFile = new MidiFile(midiNotes.ToTrackChunk());
-        midiFile.ReplaceTempoMap(tempoMap);
-        midiFile.Write(filePath, overwriteFile: true);
+        return midiNotes;
     }
 
     private static MetricTimeSpan ToMetric(double seconds) =>

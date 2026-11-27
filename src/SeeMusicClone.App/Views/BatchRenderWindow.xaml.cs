@@ -10,15 +10,18 @@ public partial class BatchRenderWindow : Window
 {
     private CancellationTokenSource? _cts;
 
+    private readonly BatchLook? _look;
+
     public BatchRenderWindow()
         : this(soundFontPath: null, fps: 60, crf: 18, preset: "medium")
     {
     }
 
     /// <summary>Opens the dialog pre-filled with the main window's export settings.</summary>
-    public BatchRenderWindow(string? soundFontPath, int fps, int crf, string preset)
+    public BatchRenderWindow(string? soundFontPath, int fps, int crf, string preset, BatchLook? look = null)
     {
         InitializeComponent();
+        _look = look;
 
         SoundFontBox.Text = soundFontPath ?? string.Empty;
         SelectComboItem(FpsCombo, item => (string?)item.Content == fps.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -105,7 +108,13 @@ public partial class BatchRenderWindow : Window
             NoteSpeedPixelsPerSecond = SpeedSlider.Value,
             OutputFolder = OutputFolderBox.Text,
             ShowTitleCard = TitleCardCheckBox.IsChecked == true,
-            ShowNoteLabels = NoteLabelsCheckBox.IsChecked == true
+            ShowNoteLabels = NoteLabelsCheckBox.IsChecked == true,
+            // Same look as the main window's exports: hand colours, effects, background, watermark.
+            ShowEffects = _look?.ShowEffects ?? true,
+            BackgroundImagePath = _look?.BackgroundImagePath,
+            WatermarkText = _look?.WatermarkText,
+            LeftHandColor = _look?.LeftHandColor ?? SeeMusicClone.Core.Rendering.NoteColorPalette.DefaultLeftHandColor,
+            RightHandColor = _look?.RightHandColor ?? SeeMusicClone.Core.Rendering.NoteColorPalette.DefaultRightHandColor
         };
 
         RenderButton.Content = "Cancel";
@@ -171,3 +180,11 @@ public partial class BatchRenderWindow : Window
         base.OnClosed(e);
     }
 }
+
+/// <summary>The main window's video look, carried into batch renders.</summary>
+public sealed record BatchLook(
+    bool ShowEffects,
+    string? BackgroundImagePath,
+    string? WatermarkText,
+    (byte R, byte G, byte B) LeftHandColor,
+    (byte R, byte G, byte B) RightHandColor);

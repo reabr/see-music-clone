@@ -87,7 +87,9 @@ public static class MusicXmlLoader
                     DurationSeconds = end - start,
                     Velocity = n.Velocity,
                     // Staff 1 / 2 map to channels 0 / 1. Channel 9 is drums in General MIDI, so never use it.
-                    Channel = Math.Clamp(n.Staff - 1, 0, 8)
+                    Channel = Math.Clamp(n.Staff - 1, 0, 8),
+                    // Grand staff: top staff = right hand, lower staves = left hand.
+                    Hand = n.Staves < 2 ? Hand.Unknown : n.Staff <= 1 ? Hand.Right : Hand.Left
                 };
             })
             .OrderBy(n => n.StartTimeSeconds)
@@ -194,6 +196,7 @@ public static class MusicXmlLoader
         List<(double Beat, double Bpm)> tempos)
     {
         double divisions = 1;
+        int staves = 1;
         int transpose = 0;
         int velocity = DefaultVelocity;
         double measureStart = 0;
@@ -215,6 +218,8 @@ public static class MusicXmlLoader
                     case "attributes":
                         if (ParseDouble(ChildValue(element, "divisions")) is > 0 and var d)
                             divisions = d;
+                        if (ParseInt(ChildValue(element, "staves")) is > 0 and var st)
+                            staves = st;
                         if (Child(element, "transpose") is { } t)
                             transpose = (ParseInt(ChildValue(t, "chromatic")) ?? 0) +
                                         12 * (ParseInt(ChildValue(t, "octave-change")) ?? 0);
@@ -238,7 +243,7 @@ public static class MusicXmlLoader
                         break;
 
                     case "note":
-                        ReadNote(element, divisions, transpose, velocity, measureStart,
+                        ReadNote(element, divisions, transpose, velocity, staves, measureStart,
                             ref cursor, ref lastNoteStart, openTies, output);
                         measureEnd = Math.Max(measureEnd, cursor);
                         break;
@@ -256,6 +261,7 @@ public static class MusicXmlLoader
         double divisions,
         int transpose,
         int velocity,
+        int staves,
         double measureStart,
         ref double cursor,
         ref double lastNoteStart,
@@ -313,7 +319,8 @@ public static class MusicXmlLoader
             StartBeat = absoluteStart,
             DurationBeats = duration,
             Velocity = noteVelocity,
-            Staff = staff
+            Staff = staff,
+            Staves = staves
         };
         output.Add(raw);
 
@@ -474,6 +481,7 @@ public static class MusicXmlLoader
         public double DurationBeats { get; set; }
         public int Velocity { get; init; }
         public int Staff { get; init; }
+        public int Staves { get; init; }
     }
 
     /// <summary>Converts quarter-note beats to seconds across tempo changes.</summary>

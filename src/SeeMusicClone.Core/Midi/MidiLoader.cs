@@ -17,8 +17,10 @@ public static class MidiLoader
 
         var notes = new List<PianoNote>();
         double maxEnd = 0;
+        var trackHands = GetTrackHands(midiFile);
+        var trackChunks = midiFile.GetTrackChunks().ToList();
 
-        foreach (var note in midiFile.GetNotes())
+        foreach (var (note, trackIndex) in trackChunks.SelectMany((chunk, i) => chunk.GetNotes().Select(n => (n, i))))
         {
             if (note.Channel == 9)
                 continue; // GM percussion channel — note numbers are drum IDs, not pitches
@@ -38,7 +40,8 @@ public static class MidiLoader
                 StartTimeSeconds = start,
                 DurationSeconds = Math.Max(0.01, end - start),
                 Velocity = note.Velocity,
-                Channel = note.Channel
+                Channel = note.Channel,
+                Hand = trackHands.GetValueOrDefault(trackIndex, Hand.Unknown)
             });
 
             if (end > maxEnd) maxEnd = end;
@@ -52,6 +55,32 @@ public static class MidiLoader
             Notes = notes,
             DurationSeconds = maxEnd + 1.0 // small tail so last note fully falls through
         };
+    }
+
+    /// <summary>
+    /// Piano MIDI files exported from notation software usually have one track per hand. When there
+    /// are exactly two tracks with piano-range notes and their average pitches are clearly apart, the
+    /// higher one is the right hand. Anything else is left to <c>HandAssigner</c>.
+    /// </summary>
+    private static Dictionary<int, Hand> GetTrackHands(MidiFile midiFile)
+    {
+        var pitched = midiFile.GetTrackChunks()
+            .Select((chunk, index) => (Index: index, Notes: chunk.GetNotes()
+                .Where(n => n.Channel != 9 && n.NoteNumber >= PianoLayoutHelper.LowestNote && n.NoteNumber <= PianoLayoutHelper.HighestNote)
+                .Select(n => (int)n.NoteNumber).ToList()))
+            .Where(t => t.Notes.Count > 0)
+            .ToList();
+
+        if (pitched.Count != 2)
+            return new Dictionary<int, Hand>();
+
+        double first = pitched[0].Notes.Average(), second = pitched[1].Notes.Average();
+        if (Math.Abs(first - second) < 5)
+            return new Dictionary<int, Hand>();
+
+        return first > second
+            ? new Dictionary<int, Hand> { [pitched[0].Index] = Hand.Right, [pitched[1].Index] = Hand.Left }
+            : new Dictionary<int, Hand> { [pitched[0].Index] = Hand.Left, [pitched[1].Index] = Hand.Right };
     }
 
     public static IEnumerable<string> FindMidiFiles(string folder)

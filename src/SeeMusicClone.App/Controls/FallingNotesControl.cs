@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
@@ -35,6 +37,63 @@ public sealed class FallingNotesControl : FrameworkElement
     public static readonly DependencyProperty RightHandColorProperty = DependencyProperty.Register(
         nameof(RightHandColor), typeof(Color), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(Color.FromRgb(255, 138, 101), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShowEffectsProperty = DependencyProperty.Register(
+        nameof(ShowEffects), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty BackgroundImagePathProperty = DependencyProperty.Register(
+        nameof(BackgroundImagePath), typeof(string), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnBackgroundImagePathChanged));
+
+    public static readonly DependencyProperty WatermarkTextProperty = DependencyProperty.Register(
+        nameof(WatermarkText), typeof(string), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Glowing notes, hit bursts and sparks, matching the exported video.</summary>
+    public bool ShowEffects
+    {
+        get => (bool)GetValue(ShowEffectsProperty);
+        set => SetValue(ShowEffectsProperty, value);
+    }
+
+    public string? BackgroundImagePath
+    {
+        get => (string?)GetValue(BackgroundImagePathProperty);
+        set => SetValue(BackgroundImagePathProperty, value);
+    }
+
+    public string? WatermarkText
+    {
+        get => (string?)GetValue(WatermarkTextProperty);
+        set => SetValue(WatermarkTextProperty, value);
+    }
+
+    private ImageSource? _backgroundImage;
+
+    private static void OnBackgroundImagePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var control = (FallingNotesControl)d;
+        control._backgroundImage = null;
+        if (e.NewValue is not string path || !System.IO.File.Exists(path))
+            return;
+
+        // A broken picture just falls back to the gradient.
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad; // do not keep the file locked
+            image.UriSource = new Uri(path);
+            image.EndInit();
+            image.Freeze();
+            control._backgroundImage = image;
+        }
+        catch (Exception)
+        {
+            control._backgroundImage = null;
+        }
+    }
 
     private static readonly IReadOnlyDictionary<PianoNote, NoteJudgement> EmptyJudgements =
         new Dictionary<PianoNote, NoteJudgement>();
@@ -86,7 +145,7 @@ public sealed class FallingNotesControl : FrameworkElement
         double height = ActualHeight;
         if (width <= 0 || height <= 0) return;
 
-        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(18, 18, 24)), null, new Rect(0, 0, width, height));
+        DrawBackground(dc, width, height);
 
         var keys = PianoLayout.Compute(width, height);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
@@ -114,11 +173,7 @@ public sealed class FallingNotesControl : FrameworkElement
             }
             else
             {
-                var noteColor = NoteColorPalette.GetRgb(
-                    note.NoteNumber,
-                    (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
-                    (RightHandColor.R, RightHandColor.G, RightHandColor.B));
-                baseColor = Color.FromRgb(noteColor.R, noteColor.G, noteColor.B);
+                baseColor = note.IsRightHand ? RightHandColor : LeftHandColor;
             }
 
             double noteY = Math.Max(0, topY);
@@ -140,6 +195,16 @@ public sealed class FallingNotesControl : FrameworkElement
         }
             };
 
+            if (ShowEffects)
+            {
+                // Soft halo like the exported video.
+                dc.DrawRoundedRectangle(
+                    new SolidColorBrush(Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B)),
+                    null,
+                    Inflate(noteRect, 4),
+                    7, 7);
+            }
+
             dc.DrawRoundedRectangle(
                 new SolidColorBrush(Color.FromArgb(60, baseColor.R, baseColor.G, baseColor.B)),
                 null,
@@ -148,6 +213,97 @@ public sealed class FallingNotesControl : FrameworkElement
 
             dc.DrawRoundedRectangle(gradientBrush, null, noteRect, 3, 3);
         }
+
+        if (ShowEffects)
+            DrawHitEffects(dc, keys, keyByNote, width, height);
+
+        DrawWatermark(dc, width);
+    }
+
+    private void DrawBackground(DrawingContext dc, double width, double height)
+    {
+        var area = new Rect(0, 0, width, height);
+        if (_backgroundImage != null)
+        {
+            // Fill the area (crop, never stretch), then darken so notes stay readable.
+            dc.PushClip(new RectangleGeometry(area));
+            double scale = Math.Max(width / _backgroundImage.Width, height / _backgroundImage.Height);
+            double w = _backgroundImage.Width * scale, h = _backgroundImage.Height * scale;
+            dc.DrawImage(_backgroundImage, new Rect((width - w) / 2, (height - h) / 2, w, h));
+            dc.Pop();
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), null, area);
+            return;
+        }
+
+        var gradient = new LinearGradientBrush(Color.FromRgb(24, 22, 34), Color.FromRgb(10, 10, 14), 90);
+        dc.DrawRectangle(gradient, null, area);
+    }
+
+    /// <summary>Light bursts at the keyboard edge (the bottom of this control) and sparks above them.</summary>
+    private void DrawHitEffects(DrawingContext dc, List<KeyRect> keys, Dictionary<int, KeyRect> keyByNote, double width, double height)
+    {
+        double whiteKeyWidth = keys.Where(k => !k.IsBlack).Select(k => k.Width).DefaultIfEmpty(width / 52).Average();
+
+        foreach (var (noteNumber, state) in ActiveNoteCalculator.GetActiveKeyStates(Notes, CurrentTime))
+        {
+            if (state.GlowAmount <= 0 || !keyByNote.TryGetValue(noteNumber, out var key))
+                continue;
+
+            var color = state.IsRightHand ? RightHandColor : LeftHandColor;
+            double radius = whiteKeyWidth * (1.6 + 0.8 * state.PressAmount);
+            var burst = new RadialGradientBrush(
+                Color.FromArgb((byte)(170 * state.GlowAmount), color.R, color.G, color.B),
+                Color.FromArgb(0, color.R, color.G, color.B));
+            dc.DrawEllipse(burst, null, new Point(key.X + key.Width / 2, height), radius, radius);
+        }
+
+        foreach (var spark in HitEffects.GetSparks(Notes, CurrentTime))
+        {
+            if (!keyByNote.TryGetValue(spark.NoteNumber, out var key))
+                continue;
+
+            var color = spark.IsRightHand ? RightHandColor : LeftHandColor;
+            var core = LightenColor(color, 0.6);
+            byte alpha = (byte)(255 * Math.Clamp(spark.Alpha, 0, 1));
+            double x = key.X + key.Width / 2 + spark.OffsetX * whiteKeyWidth;
+            double y = height - spark.Rise * height;
+            double r = Math.Max(1.2, spark.Size * whiteKeyWidth);
+
+            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(alpha / 3), color.R, color.G, color.B)), null, new Point(x, y), r * 2, r * 2);
+            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, core.R, core.G, core.B)), null, new Point(x, y), r * 0.7, r * 0.7);
+        }
+
+        // Glowing line where the notes meet the keys.
+        var line = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 0),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0, LeftHandColor.R, LeftHandColor.G, LeftHandColor.B), 0),
+                new GradientStop(LeftHandColor, 0.2),
+                new GradientStop(RightHandColor, 0.8),
+                new GradientStop(Color.FromArgb(0, RightHandColor.R, RightHandColor.G, RightHandColor.B), 1)
+            }
+        };
+        dc.DrawRectangle(line, null, new Rect(0, height - 2, width, 2));
+    }
+
+    private void DrawWatermark(DrawingContext dc, double width)
+    {
+        if (string.IsNullOrWhiteSpace(WatermarkText))
+            return;
+
+        var text = new FormattedText(
+            WatermarkText,
+            CultureInfo.CurrentUICulture,
+            System.Windows.FlowDirection.LeftToRight,
+            new Typeface(new System.Windows.Media.FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
+            Math.Max(13, Math.Min(width, ActualHeight) * 0.032),
+            new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)),
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        double margin = Math.Min(width, ActualHeight) * 0.03;
+        dc.DrawText(text, new Point(width - margin - text.Width, margin));
     }
     private static Color LightenColor(Color c, double amount)
     {

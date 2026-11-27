@@ -29,7 +29,8 @@ public static class SheetMusicImporter
                 StartTimeSeconds = n.StartTimeSeconds + offset,
                 DurationSeconds = n.DurationSeconds,
                 Velocity = n.Velocity,
-                Channel = n.Channel
+                Channel = n.Channel,
+                Hand = n.Hand
             }));
             offset += song.DurationSeconds;
         }

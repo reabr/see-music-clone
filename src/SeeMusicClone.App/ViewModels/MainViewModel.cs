@@ -428,6 +428,49 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private bool _showNoteLabels = true;
 
     /// <summary>Shows the letter name (C, D, E...) on each white key, in the live view and in exports.</summary>
+    private bool _showEffects = true;
+    /// <summary>Glowing notes, light bursts and sparks on key hits, live and in exports.</summary>
+    public bool ShowEffects
+    {
+        get => _showEffects;
+        set
+        {
+            if (SetField(ref _showEffects, value))
+                SaveUserSettings();
+        }
+    }
+
+    private string? _backgroundImagePath;
+    /// <summary>Picture behind the falling notes (dimmed); null for the dark gradient.</summary>
+    public string? BackgroundImagePath
+    {
+        get => _backgroundImagePath;
+        private set
+        {
+            if (SetField(ref _backgroundImagePath, value))
+            {
+                OnPropertyChanged(nameof(BackgroundButtonText));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string BackgroundButtonText => string.IsNullOrWhiteSpace(BackgroundImagePath)
+        ? "Background: none"
+        : $"Background: {Path.GetFileNameWithoutExtension(BackgroundImagePath)}";
+
+    private string _watermarkText = string.Empty;
+    /// <summary>Text such as a channel name drawn in the top-right corner of the video.</summary>
+    public string WatermarkText
+    {
+        get => _watermarkText;
+        set
+        {
+            if (SetField(ref _watermarkText, value ?? string.Empty))
+                SaveUserSettings();
+        }
+    }
+
     public bool ShowNoteLabels
     {
         get => _showNoteLabels;
@@ -537,6 +580,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand SaveMidiCommand { get; }
     public RelayCommand OpenBatchRenderCommand { get; }
     public RelayCommand ChooseSoundFontCommand { get; }
+    public RelayCommand ChooseBackgroundCommand { get; }
     public RelayCommand ToggleAudioDetectionCommand { get; }
     public RelayCommand RefreshAudioDevicesCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
@@ -564,6 +608,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _ => !IsAnalyzingAudio);
         ChooseSoundFontCommand = new RelayCommand(
             _ => ChooseSoundFont(),
+            _ => !IsExporting);
+        ChooseBackgroundCommand = new RelayCommand(
+            _ => ChooseBackground(),
             _ => !IsExporting);
         ToggleAudioDetectionCommand = new RelayCommand(
             _ => ToggleAudioDetection(),
@@ -955,6 +1002,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void LoadSong(MidiSong song, string? tempSongFilePath = null)
     {
+        // Left/right colours follow the hands, not a fixed split at middle C.
+        song = HandAssigner.Apply(song);
+
         _playback.Stop();
         _uiTimer.Stop();
         IsPlaying = false;
@@ -1030,6 +1080,35 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void ChooseBackground()
+    {
+        if (!string.IsNullOrWhiteSpace(BackgroundImagePath))
+        {
+            var answer = MessageBox.Show(
+                $"Current background: {Path.GetFileName(BackgroundImagePath)}\n\nYes = choose another picture, No = remove it.",
+                "Background", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel)
+                return;
+            if (answer == MessageBoxResult.No)
+            {
+                BackgroundImagePath = null;
+                StatusText = "Background removed.";
+                return;
+            }
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*",
+            Title = "Choose a background picture"
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            BackgroundImagePath = dialog.FileName;
+            StatusText = $"Background: {Path.GetFileName(dialog.FileName)} (dimmed so notes stay readable).";
+        }
+    }
+
     private void ChooseSoundFont()
     {
         var dialog = new OpenFileDialog
@@ -1053,7 +1132,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             HasSoundFont ? SoundFontPath : null,
             SelectedExportFps,
             SelectedExportQuality.Crf,
-            SelectedExportQuality.Preset);
+            SelectedExportQuality.Preset,
+            new Views.BatchLook(
+                ShowEffects,
+                BackgroundImagePath,
+                string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
+                (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
+                (RightHandColor.R, RightHandColor.G, RightHandColor.B)));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -1118,6 +1203,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
             TitleText = VideoTitle,
             ShowNoteLabels = ShowNoteLabels,
+            ShowEffects = ShowEffects,
+            BackgroundImagePath = BackgroundImagePath,
+            WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
             AudioPath = songToExport.SourceType == SongSourceType.Audio ? songToExport.FilePath : null,
             // MIDI songs get a synthesized soundtrack when a SoundFont is chosen.
@@ -1406,6 +1494,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
                 ShowNoteLabels = savedShowNoteLabels;
 
+            if (settings?.ShowEffects is { } savedShowEffects)
+                ShowEffects = savedShowEffects;
+            if (!string.IsNullOrWhiteSpace(settings?.BackgroundImagePath) && File.Exists(settings.BackgroundImagePath))
+                BackgroundImagePath = settings.BackgroundImagePath;
+            if (settings?.WatermarkText != null)
+                WatermarkText = settings.WatermarkText;
+
             if (settings?.OnsetThreshold is { } savedOnsetThreshold)
                 OnsetThreshold = Math.Clamp(savedOnsetThreshold, 0.05, 1.0);
             if (settings?.FrameThreshold is { } savedFrameThreshold)
@@ -1448,6 +1543,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 AudiverisPath = _audiverisPath,
                 TranskunPythonPath = _transkunPythonPath,
                 ShowNoteLabels = ShowNoteLabels,
+                ShowEffects = ShowEffects,
+                BackgroundImagePath = BackgroundImagePath,
+                WatermarkText = WatermarkText,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
                 MinimumNoteLengthMs = MinimumNoteLengthMs,
@@ -1527,6 +1625,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? TranskunPythonPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
+
+        public bool? ShowEffects { get; set; }
+
+        public string? BackgroundImagePath { get; set; }
+
+        public string? WatermarkText { get; set; }
 
         public double? OnsetThreshold { get; set; }
 

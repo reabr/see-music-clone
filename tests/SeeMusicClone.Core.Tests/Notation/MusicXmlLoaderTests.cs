@@ -102,6 +102,9 @@ public sealed class MusicXmlLoaderTests
         Assert.All(song.Notes, n => Assert.Equal(0, n.StartTimeSeconds, precision: 6));
         Assert.Equal(1, song.Notes.Single(n => n.NoteNumber == 48).Channel);
         Assert.Equal(0, song.Notes.Single(n => n.NoteNumber == 76).Channel);
+        // Grand staff: top staff is the right hand, bottom staff the left.
+        Assert.Equal(Models.Hand.Left, song.Notes.Single(n => n.NoteNumber == 48).Hand);
+        Assert.Equal(Models.Hand.Right, song.Notes.Single(n => n.NoteNumber == 76).Hand);
     }
 
     [Fact]

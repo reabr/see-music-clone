@@ -139,7 +139,7 @@ public sealed class BatchRenderer
         IProgress<BatchRenderProgress> progress,
         CancellationToken cancellationToken)
     {
-        var song = MidiLoader.Load(midiPath);
+        var song = HandAssigner.Apply(MidiLoader.Load(midiPath));
         return await RenderSongCoreAsync(song, outputPath, fileIndex, totalFiles, options, progress, cancellationToken);
     }
 
@@ -204,12 +204,15 @@ public sealed class BatchRenderer
         IProgress<BatchRenderProgress> progress,
         CancellationToken cancellationToken)
     {
-        var renderer = new FrameRenderer(options.Width, options.Height)
+        using var renderer = new FrameRenderer(options.Width, options.Height)
         {
             NoteSpeedPixelsPerSecond = GetScaledNoteSpeed(options),
             LeftHandColor = new SKColor(options.LeftHandColor.R, options.LeftHandColor.G, options.LeftHandColor.B),
             RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B),
-            ShowNoteLabels = options.ShowNoteLabels
+            ShowNoteLabels = options.ShowNoteLabels,
+            ShowEffects = options.ShowEffects,
+            BackgroundImagePath = options.BackgroundImagePath,
+            WatermarkText = options.WatermarkText
         };
 
         var outputFolder = Path.GetDirectoryName(outputPath);
