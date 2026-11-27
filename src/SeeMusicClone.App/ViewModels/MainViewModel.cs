@@ -11,6 +11,7 @@ using SeeMusicClone.App.Services;
 using SeeMusicClone.Core.Batch;
 using SeeMusicClone.Core.Audio;
 using SeeMusicClone.Core.Audio.Transcription;
+using SeeMusicClone.Core.Media;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Playback;
@@ -37,6 +38,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
+
+    // Temp WAV pulled out of an opened video. Playback and export read it, so it lives until the
+    // next song replaces it or the app closes.
+    private string? _extractedAudioPath;
 
     // Built on first piano transcription and kept alive: loading the ONNX model costs far more
     // than running it, so re-creating it per file would show up as a delay on every open.
@@ -410,8 +415,67 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<ExportResolutionOption> ExportResolutions { get; } = new[]
     {
         new ExportResolutionOption("Landscape 1080p (16:9)", 1920, 1080),
+        new ExportResolutionOption("Landscape 4K (16:9)", 3840, 2160),
         new ExportResolutionOption("Vertical Shorts (9:16)", 1080, 1920)
     };
+
+    public IReadOnlyList<int> ExportFpsOptions { get; } = new[] { 30, 60 };
+
+    private int _selectedExportFps = 60;
+    public int SelectedExportFps
+    {
+        get => _selectedExportFps;
+        set
+        {
+            if (SetField(ref _selectedExportFps, value))
+                SaveUserSettings();
+        }
+    }
+
+    public IReadOnlyList<ExportQualityOption> ExportQualities { get; } = new[]
+    {
+        new ExportQualityOption("Best (big file)", 16, "slow"),
+        new ExportQualityOption("High", 18, "medium"),
+        new ExportQualityOption("Standard", 23, "medium"),
+        new ExportQualityOption("Draft (fast)", 26, "veryfast")
+    };
+
+    private ExportQualityOption? _selectedExportQuality;
+    public ExportQualityOption SelectedExportQuality
+    {
+        get => _selectedExportQuality ??= ExportQualities[1];
+        set
+        {
+            if (SetField(ref _selectedExportQuality, value))
+                SaveUserSettings();
+        }
+    }
+
+    private string? _soundFontPath;
+    /// <summary>SoundFont used to give MIDI exports sound. Null keeps MIDI exports silent.</summary>
+    public string? SoundFontPath
+    {
+        get => _soundFontPath;
+        private set
+        {
+            if (SetField(ref _soundFontPath, value))
+            {
+                OnPropertyChanged(nameof(SoundFontButtonText));
+                OnPropertyChanged(nameof(SoundFontToolTip));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    private bool HasSoundFont => !string.IsNullOrWhiteSpace(SoundFontPath) && File.Exists(SoundFontPath);
+
+    public string SoundFontButtonText => HasSoundFont
+        ? $"Piano Sound: {Path.GetFileNameWithoutExtension(SoundFontPath)}"
+        : "Piano Sound: none";
+
+    public string SoundFontToolTip => HasSoundFont
+        ? $"MIDI exports use this SoundFont for their soundtrack:\n{SoundFontPath}\nClick to change."
+        : "Choose a SoundFont (.sf2) so exported MIDI videos have sound. Without one, MIDI exports are silent.";
 
     private ExportResolutionOption? _selectedExportResolution;
     public ExportResolutionOption SelectedExportResolution
@@ -432,6 +496,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand ExportCurrentCommand { get; }
     public RelayCommand SaveMidiCommand { get; }
     public RelayCommand OpenBatchRenderCommand { get; }
+    public RelayCommand ChooseSoundFontCommand { get; }
     public RelayCommand ToggleAudioDetectionCommand { get; }
     public RelayCommand RefreshAudioDevicesCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
@@ -450,13 +515,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SeekForwardCommand = new RelayCommand(_ => SeekBy(5), _ => Song != null && !IsAnalyzingAudio);
         ExportCurrentCommand = new RelayCommand(
             _ => ExportCurrentVideo(),
-            _ => Song?.SourceType == SongSourceType.Midi && !IsExporting && !IsAnalyzingAudio);
+            _ => Song is { Notes.Count: > 0 } && !IsExporting && !IsAnalyzingAudio);
         SaveMidiCommand = new RelayCommand(
             _ => SaveMidi(),
             _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         OpenBatchRenderCommand = new RelayCommand(
             _ => OpenBatchRenderWindow(),
             _ => !IsAnalyzingAudio);
+        ChooseSoundFontCommand = new RelayCommand(
+            _ => ChooseSoundFont(),
+            _ => !IsExporting);
         ToggleAudioDetectionCommand = new RelayCommand(
             _ => ToggleAudioDetection(),
             _ => IsListeningForAudio || (!IsAnalyzingAudio && SelectedAudioInputDevice != null));
@@ -594,10 +662,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         var dialog = new OpenFileDialog
         {
-            Filter = "Music files|*.mid;*.midi;*.wav;*.mp3;*.aiff;*.aif;*.wma;*.m4a;*.aac|" +
+            Filter = $"Music and video files|*.mid;*.midi;{AudioPatterns};{VideoPatterns}|" +
                      "MIDI files (*.mid;*.midi)|*.mid;*.midi|" +
-                     "Audio files|*.wav;*.mp3;*.aiff;*.aif;*.wma;*.m4a;*.aac|All files (*.*)|*.*",
-            Title = "Open MIDI or audio file"
+                     $"Audio files|{AudioPatterns}|" +
+                     $"Video files|{VideoPatterns}|All files (*.*)|*.*",
+            Title = "Open MIDI, audio, or video file"
         };
 
         if (dialog.ShowDialog() != true) return;
@@ -628,14 +697,33 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             using var cancellation = new CancellationTokenSource();
             _audioTranscriptionCts = cancellation;
             IsAnalyzingAudio = true;
-            var progress = new Progress<double>(value =>
-                StatusText = $"Analyzing {Path.GetFileName(dialog.FileName)}: {value:P0}");
-            var transcriber = GetTranscriptionEngine();
-            var song = await Task.Run(() =>
-                transcriber.Transcribe(dialog.FileName, progress, cancellation.Token));
 
-            LoadSong(song);
-            StatusText = $"{song.FileName}: {song.Notes.Count} notes ({transcriber.DisplayName})";
+            var audioPath = dialog.FileName;
+            string? extractedAudioPath = null;
+            if (MediaAudioExtractor.IsVideoFile(dialog.FileName))
+            {
+                StatusText = $"Extracting audio from {Path.GetFileName(dialog.FileName)}...";
+                extractedAudioPath = await MediaAudioExtractor.ExtractToWavAsync(
+                    dialog.FileName, cancellationToken: cancellation.Token);
+                audioPath = extractedAudioPath;
+            }
+
+            MidiSong song;
+            try
+            {
+                var progress = new Progress<double>(value =>
+                    StatusText = $"Analyzing {Path.GetFileName(dialog.FileName)}: {value:P0}");
+                var transcriber = GetTranscriptionEngine();
+                song = await Task.Run(() =>
+                    transcriber.Transcribe(audioPath, progress, cancellation.Token));
+                LoadSong(song, extractedAudioPath);
+                StatusText = $"{song.FileName}: {song.Notes.Count} notes ({transcriber.DisplayName})";
+            }
+            catch
+            {
+                MediaAudioExtractor.DeleteExtractedAudio(extractedAudioPath);
+                throw;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -654,13 +742,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void LoadSong(MidiSong song)
+    private void LoadSong(MidiSong song, string? extractedAudioPath = null)
     {
         _playback.Stop();
         _uiTimer.Stop();
         IsPlaying = false;
         _playback.Load(song.FilePath);
         Song = song;
+
+        // The old temp WAV is no longer open once playback has loaded the new song.
+        if (_extractedAudioPath != extractedAudioPath)
+            MediaAudioExtractor.DeleteExtractedAudio(_extractedAudioPath);
+        _extractedAudioPath = extractedAudioPath;
 
         if (song.SourceType == SongSourceType.Audio)
             PlaybackSpeed = 1.0;
@@ -726,9 +819,30 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void ChooseSoundFont()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "SoundFont (*.sf2)|*.sf2|All files (*.*)|*.*",
+            Title = "Choose a piano SoundFont for MIDI exports"
+        };
+        if (HasSoundFont)
+            dialog.InitialDirectory = Path.GetDirectoryName(SoundFontPath);
+
+        if (dialog.ShowDialog() == true)
+        {
+            SoundFontPath = dialog.FileName;
+            StatusText = $"MIDI exports will use {Path.GetFileName(dialog.FileName)} for sound.";
+        }
+    }
+
     private void OpenBatchRenderWindow()
     {
-        var window = new Views.BatchRenderWindow();
+        var window = new Views.BatchRenderWindow(
+            HasSoundFont ? SoundFontPath : null,
+            SelectedExportFps,
+            SelectedExportQuality.Crf,
+            SelectedExportQuality.Preset);
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -746,13 +860,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private async void ExportCurrentVideo()
     {
-        if (Song?.SourceType != SongSourceType.Midi || IsExporting) return;
-        var songToExport = Song;
+        if (Song is not { Notes.Count: > 0 } songToExport || IsExporting) return;
 
         var dialog = new SaveFileDialog
         {
             Filter = "MP4 video (*.mp4)|*.mp4|All files (*.*)|*.*",
-            Title = "Export current MIDI as video",
+            Title = "Export falling notes as video",
             FileName = $"{Path.GetFileNameWithoutExtension(songToExport.FileName)}.mp4",
             DefaultExt = ".mp4",
             AddExtension = true,
@@ -769,14 +882,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             Width = SelectedExportResolution.Width,
             Height = SelectedExportResolution.Height,
-            Fps = 30,
+            Fps = SelectedExportFps,
+            Crf = SelectedExportQuality.Crf,
+            VideoPreset = SelectedExportQuality.Preset,
             NoteSpeedPixelsPerSecond = NoteSpeed,
             OutputFolder = outputFolder,
             LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
             RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
             TitleText = VideoTitle,
-            ShowNoteLabels = ShowNoteLabels
+            ShowNoteLabels = ShowNoteLabels,
+            // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
+            AudioPath = songToExport.SourceType == SongSourceType.Audio ? songToExport.FilePath : null,
+            // MIDI songs get a synthesized soundtrack when a SoundFont is chosen.
+            SoundFontPath = HasSoundFont ? SoundFontPath : null
         };
 
         var progress = new Progress<BatchRenderProgress>(p =>
@@ -789,7 +908,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         try
         {
             var renderer = new BatchRenderer();
-            await Task.Run(() => renderer.RenderFileAsync(songToExport.FilePath, dialog.FileName, options, progress));
+            await Task.Run(() => renderer.RenderSongAsync(songToExport, dialog.FileName, options, progress));
             StatusText = $"Exported {Path.GetFileName(dialog.FileName)}";
         }
         catch (Exception ex)
@@ -859,6 +978,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.Dispose();
         _pianoTranscriber?.Dispose();
         _playback.Dispose();
+        MediaAudioExtractor.DeleteExtractedAudio(_extractedAudioPath);
+        _extractedAudioPath = null;
     }
 
     private void SeekTo(double seconds)
@@ -909,6 +1030,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ? "No microphone input was found."
             : "Open a MIDI or audio file to begin.";
     }
+
+    private const string AudioPatterns = "*.wav;*.mp3;*.aiff;*.aif;*.wma;*.m4a;*.aac";
+    private static readonly string VideoPatterns =
+        string.Join(";", MediaAudioExtractor.VideoExtensions.Select(e => "*" + e));
 
     private static bool IsMidiFile(string filePath)
     {
@@ -996,6 +1121,16 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedResolution != null)
                 SelectedExportResolution = savedResolution;
 
+            if (settings?.ExportFps is { } savedFps && ExportFpsOptions.Contains(savedFps))
+                SelectedExportFps = savedFps;
+
+            var savedQuality = ExportQualities.FirstOrDefault(q => q.DisplayName == settings?.ExportQuality);
+            if (savedQuality != null)
+                SelectedExportQuality = savedQuality;
+
+            if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
+                SoundFontPath = settings.SoundFontPath;
+
             if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
                 ShowNoteLabels = savedShowNoteLabels;
 
@@ -1031,6 +1166,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 RightHandColor = ToHex(RightHandColor),
                 TranscriptionMode = SelectedTranscriptionMode.Mode.ToString(),
                 ExportResolution = SelectedExportResolution.DisplayName,
+                ExportFps = SelectedExportFps,
+                ExportQuality = SelectedExportQuality.DisplayName,
+                SoundFontPath = SoundFontPath,
                 ShowNoteLabels = ShowNoteLabels,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
@@ -1096,6 +1234,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? TranscriptionMode { get; set; }
 
         public string? ExportResolution { get; set; }
+
+        public int? ExportFps { get; set; }
+
+        public string? ExportQuality { get; set; }
+
+        public string? SoundFontPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
 

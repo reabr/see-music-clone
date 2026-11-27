@@ -12,12 +12,15 @@ the visual timing, save the result as a MIDI file, and export visualizations as 
 - Monophonic transcription mode for voice, whistling, and solo melody instruments
 - Save any loaded or transcribed song as a standard `.mid` file
 - WAV, MP3, AIFF, WMA, M4A, and AAC file import
+- Video import (MP4, MOV, MKV, WEBM, AVI, M4V, WMV, FLV): the soundtrack is extracted with ffmpeg and transcribed
 - Live microphone note detection with tuning feedback
 - Playback controls with seek, stop, and play/pause
 - Adjustable note fall speed
 - Adjustable playback speed from 0.25x to 2x
 - Audio sync offset control for fine-tuning visual alignment
-- Export the current MIDI file to MP4
+- Export the current song to MP4; songs transcribed from audio or video keep their original sound in the MP4
+- MIDI exports get a piano soundtrack synthesized from a SoundFont (`.sf2`) you choose
+- Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
 - Batch render every MIDI file in a folder
 - Shared layout logic between the live WPF view and the headless video renderer
 
@@ -25,7 +28,7 @@ the visual timing, save the result as a MIDI file, and export visualizations as 
 
 - Windows
 - .NET 8 SDK with the Windows desktop workload
-- ffmpeg on `PATH` for video export
+- ffmpeg on `PATH` for video export and video import
 
 Live playback uses the system MIDI output device. On Windows, the built-in
 Microsoft GS Wavetable Synth is usually available without extra setup.
@@ -46,14 +49,15 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
 ## Using The App
 
 1. Pick a transcription mode next to `Open File`. `Piano (chords)` is the default.
-2. Click `Open File` and choose a MIDI or supported audio file.
-3. For audio, wait for analysis to finish. The button can cancel analysis.
+2. Click `Open File` and choose a MIDI, audio, or video file.
+3. For audio or video, wait for analysis to finish. The button can cancel analysis.
 4. Use `Play`, `Pause`, `Stop`, and the seek bar to control playback.
 5. Adjust `Note Speed` to change how quickly notes fall on screen.
 6. Adjust `Playback` to change MIDI playback speed. Audio files play at original speed.
 7. Click `Save MIDI` (`Ctrl+S`) to write the notes to a `.mid` file.
 8. Adjust `Audio Sync` if the visuals need to lead or lag the audio slightly.
-9. Click `Export Video` to render a loaded MIDI file as an MP4.
+9. Pick resolution, fps, and quality under `Export`, then click `Export Video`. Audio and video sources
+   include their soundtrack; MIDI songs get sound when `Piano Sound` has a SoundFont selected.
 10. Click `Batch Render` to export every MIDI file in a folder.
 
 ## Transcription Modes
@@ -71,8 +75,18 @@ whatever is pitched and prominent, not only the piano.
 
 ## Video Export
 
-The renderer sends raw frames to ffmpeg and writes H.264 MP4 files. Exported
-videos are visual-only by default; they do not include an audio track.
+The renderer sends raw frames to ffmpeg and writes H.264 MP4 files. When the song
+was transcribed from an audio or video file, that audio is muxed in as an AAC track
+(delayed by the title card, so it stays in sync).
+
+MIDI songs have no recording, so the exporter synthesizes one with
+[MeltySynth](https://github.com/sinshu/meltysynth) and a SoundFont you pick with
+`Piano Sound` (or the `Piano sound` field in Batch Render). Any General MIDI or piano
+`.sf2` works, for example GeneralUser GS or a Salamander Grand Piano SoundFont. Without
+a SoundFont, MIDI videos stay silent.
+
+Note speed is tuned for 1080p and scaled with the frame size, so a 4K video shows the
+same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.
 
 For batch export, choose:
 
@@ -118,6 +132,7 @@ Key files:
 ## Dependencies
 
 - `Melanchall.DryWetMidi` for MIDI parsing, playback, and writing
+- `MeltySynth` for rendering MIDI to audio with a SoundFont during export
 - `NAudio` for microphone capture and audio-file decoding/playback/resampling
 - `Microsoft.ML.OnnxRuntime` for neural transcription inference
 - `SkiaSharp` for headless frame rendering during export

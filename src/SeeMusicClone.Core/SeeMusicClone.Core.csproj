@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Melanchall.DryWetMidi" />
+    <PackageReference Include="MeltySynth" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="NAudio" />
     <PackageReference Include="SkiaSharp" />

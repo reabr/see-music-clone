@@ -24,6 +24,24 @@ public sealed class BatchRenderOptions
     public double TitleDurationSeconds { get; set; } = 3.0;
 
     public bool ShowNoteLabels { get; set; } = true;
+
+    /// <summary>
+    /// Optional audio file muxed into the MP4 as its soundtrack, delayed by the title card so it
+    /// stays in sync with the notes. Null keeps the video silent.
+    /// </summary>
+    public string? AudioPath { get; set; }
+
+    /// <summary>
+    /// SoundFont (.sf2) used to synthesize a soundtrack for MIDI songs. Null or missing keeps
+    /// MIDI videos silent. Ignored when <see cref="AudioPath"/> is set.
+    /// </summary>
+    public string? SoundFontPath { get; set; }
+
+    /// <summary>x264 constant rate factor: lower is sharper and bigger. 18 is visually lossless.</summary>
+    public int Crf { get; set; } = 20;
+
+    /// <summary>x264 preset: slower presets give smaller files at the same quality.</summary>
+    public string VideoPreset { get; set; } = "medium";
 }
 
 public sealed class BatchRenderProgress

@@ -217,12 +217,6 @@
                              VerticalContentAlignment="Center"
                              ToolTip="Title card text (e.g. song name) shown for a few seconds before the notes start. Leave empty for no title card."
                              Margin="0,0,8,0"/>
-                    <ComboBox ItemsSource="{Binding ExportResolutions}"
-                              SelectedItem="{Binding SelectedExportResolution}"
-                              DisplayMemberPath="DisplayName"
-                              Width="180"
-                              ToolTip="Export video format — pick Vertical Shorts for YouTube Shorts/TikTok/Reels"
-                              Margin="0,0,8,0"/>
                     <Button Content="Export Video"
                             Command="{Binding ExportCurrentCommand}"
                             Style="{StaticResource QuietButton}"
@@ -467,6 +461,34 @@
                                        HorizontalAlignment="Center"
                                        FontFamily="Consolas"/>
                         </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
+                        <TextBlock Text="Export"
+                                   Style="{StaticResource SectionLabel}"
+                                   Width="48"/>
+                        <ComboBox ItemsSource="{Binding ExportResolutions}"
+                                  SelectedItem="{Binding SelectedExportResolution}"
+                                  DisplayMemberPath="DisplayName"
+                                  Width="180"
+                                  ToolTip="Export video format — pick Vertical Shorts for YouTube Shorts/TikTok/Reels"
+                                  Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding ExportFpsOptions}"
+                                  SelectedItem="{Binding SelectedExportFps}"
+                                  ItemStringFormat="{}{0} fps"
+                                  Width="80"
+                                  ToolTip="Frame rate. 60 fps makes falling notes look much smoother."
+                                  Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding ExportQualities}"
+                                  SelectedItem="{Binding SelectedExportQuality}"
+                                  DisplayMemberPath="DisplayName"
+                                  Width="150"
+                                  ToolTip="Video quality. Higher quality means bigger files and slower export."
+                                  Margin="0,0,8,0"/>
+                        <Button Content="{Binding SoundFontButtonText}"
+                                Command="{Binding ChooseSoundFontCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="{Binding SoundFontToolTip}"/>
                     </StackPanel>
                 </WrapPanel>
             </Grid>

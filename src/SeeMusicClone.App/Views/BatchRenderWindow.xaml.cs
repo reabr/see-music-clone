@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using SeeMusicClone.Core.Batch;
@@ -10,8 +11,36 @@ public partial class BatchRenderWindow : Window
     private CancellationTokenSource? _cts;
 
     public BatchRenderWindow()
+        : this(soundFontPath: null, fps: 60, crf: 18, preset: "medium")
+    {
+    }
+
+    /// <summary>Opens the dialog pre-filled with the main window's export settings.</summary>
+    public BatchRenderWindow(string? soundFontPath, int fps, int crf, string preset)
     {
         InitializeComponent();
+
+        SoundFontBox.Text = soundFontPath ?? string.Empty;
+        SelectComboItem(FpsCombo, item => (string?)item.Content == fps.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SelectComboItem(QualityCombo, item => (string?)item.Tag == $"{crf}|{preset}");
+    }
+
+    private static void SelectComboItem(System.Windows.Controls.ComboBox combo, Func<System.Windows.Controls.ComboBoxItem, bool> match)
+    {
+        var item = combo.Items.OfType<System.Windows.Controls.ComboBoxItem>().FirstOrDefault(match);
+        if (item != null)
+            combo.SelectedItem = item;
+    }
+
+    private void BrowseSoundFont_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "SoundFont (*.sf2)|*.sf2|All files (*.*)|*.*",
+            Title = "Choose a piano SoundFont"
+        };
+        if (dialog.ShowDialog() == true)
+            SoundFontBox.Text = dialog.FileName;
     }
 
     private void BrowseInput_Click(object sender, RoutedEventArgs e)
@@ -47,12 +76,24 @@ public partial class BatchRenderWindow : Window
         int width = int.Parse(parts[0]);
         int height = int.Parse(parts[1]);
         int fps = int.Parse(((System.Windows.Controls.ComboBoxItem)FpsCombo.SelectedItem).Content!.ToString()!);
+        var qualityParts = ((string)((System.Windows.Controls.ComboBoxItem)QualityCombo.SelectedItem).Tag).Split('|');
+
+        var soundFontPath = SoundFontBox.Text.Trim();
+        if (soundFontPath.Length > 0 && !File.Exists(soundFontPath))
+        {
+            MessageBox.Show($"SoundFont not found:\n{soundFontPath}", "Batch render",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
 
         var options = new BatchRenderOptions
         {
             Width = width,
             Height = height,
             Fps = fps,
+            Crf = int.Parse(qualityParts[0], System.Globalization.CultureInfo.InvariantCulture),
+            VideoPreset = qualityParts[1],
+            SoundFontPath = soundFontPath.Length > 0 ? soundFontPath : null,
             NoteSpeedPixelsPerSecond = SpeedSlider.Value,
             OutputFolder = OutputFolderBox.Text,
             ShowTitleCard = TitleCardCheckBox.IsChecked == true,
@@ -79,7 +120,10 @@ public partial class BatchRenderWindow : Window
         try
         {
             var renderer = new BatchRenderer();
-            await renderer.RenderFolderAsync(InputFolderBox.Text, options, progress, _cts.Token);
+            var inputFolder = InputFolderBox.Text;
+            var token = _cts.Token;
+            // Frame drawing and audio synthesis are CPU-bound; keep them off the UI thread.
+            await Task.Run(() => renderer.RenderFolderAsync(inputFolder, options, progress, token));
             LogList.Items.Add("All files complete.");
         }
         catch (OperationCanceledException)
