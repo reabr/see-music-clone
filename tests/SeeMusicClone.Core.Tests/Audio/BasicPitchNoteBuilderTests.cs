@@ -14,12 +14,12 @@ public sealed class BasicPitchNoteBuilderTests
     [Fact]
     public void Build_SeparatesRepeatedStrikesOfTheSameKey()
     {
-        // The same key held down and struck again: sustain never drops, only the onset marks
-        // the second strike. Splitting on pitch change alone would merge these into one note.
+        // The same key held down and struck again: sustain never drops, only a confident onset
+        // (real strikes score 0.95+) marks the second strike. It must not be merged away.
         var onsets = NewMap(60, map =>
         {
-            map[5, MiddleCIndex] = 0.9f;
-            map[30, MiddleCIndex] = 0.9f;
+            map[5, MiddleCIndex] = 0.97f;
+            map[30, MiddleCIndex] = 0.97f;
         });
 
         var frames = NewMap(60, map => Fill(map, MiddleCIndex, 0, 60, 0.8f));
@@ -33,6 +33,25 @@ public sealed class BasicPitchNoteBuilderTests
 
         // The first note must stop where the second begins rather than swallowing it.
         Assert.Equal(notes[1].StartTimeSeconds, notes[0].EndTimeSeconds, 1e-9);
+    }
+
+    [Fact]
+    public void Build_MergesWeakOnsetOnHeldKeyIntoOneNote()
+    {
+        // A weak onset on a key that is still ringing with flat sustain is the model reacting to
+        // another key's attack, not a re-strike: the held note must stay whole.
+        var onsets = NewMap(60, map =>
+        {
+            map[5, MiddleCIndex] = 0.97f;
+            map[30, MiddleCIndex] = 0.6f;
+        });
+
+        var frames = NewMap(60, map => Fill(map, MiddleCIndex, 0, 60, 0.8f));
+
+        var notes = BasicPitchNoteBuilder.Build(onsets, frames, new BasicPitchOptions(), FrameDuration);
+
+        var note = Assert.Single(notes);
+        Assert.Equal(5 * FrameDuration, note.StartTimeSeconds, 1e-9);
     }
 
     [Fact]

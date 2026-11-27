@@ -49,6 +49,14 @@ public static class BasicPitchNoteBuilder
                 frames, remainingEnergy, options, minimumNoteFrames, frameDurationSeconds, notes);
         }
 
+        // Piano clean-up: re-join held notes first, so overtone checks see their full length.
+        if (options.MergeRetriggers)
+            notes = NoteCleanup.MergeRetriggers(
+                notes, onsets, frames, frameDurationSeconds,
+                options.RetriggerMinimumRise, options.RetriggerOnsetConfidence);
+        if (options.SuppressOvertones)
+            notes = NoteCleanup.SuppressOvertones(notes, options.OvertoneEnergyRatio);
+
         notes.Sort(static (left, right) =>
         {
             var byTime = left.StartTimeSeconds.CompareTo(right.StartTimeSeconds);

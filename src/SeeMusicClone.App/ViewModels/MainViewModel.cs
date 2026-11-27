@@ -394,6 +394,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _cleanUpPianoNotes = true;
+
+    /// <summary>
+    /// Piano clean-up for the next transcription: removes overtone ghost notes and re-joins held
+    /// notes that were split when other keys were struck. Takes effect when a file is opened again.
+    /// </summary>
+    public bool CleanUpPianoNotes
+    {
+        get => _cleanUpPianoNotes;
+        set
+        {
+            if (SetField(ref _cleanUpPianoNotes, value))
+                SaveUserSettings();
+        }
+    }
+
     private string _videoTitle = string.Empty;
 
     /// <summary>Title card text shown for a few seconds before the falling notes start in exported video. Empty = no title card.</summary>
@@ -1163,7 +1179,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             OnsetThreshold = OnsetThreshold,
             FrameThreshold = FrameThreshold,
-            MinimumNoteLengthMilliseconds = MinimumNoteLengthMs
+            MinimumNoteLengthMilliseconds = MinimumNoteLengthMs,
+            SuppressOvertones = CleanUpPianoNotes,
+            MergeRetriggers = CleanUpPianoNotes
         };
         return piano;
     }
@@ -1346,6 +1364,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnsetThreshold = Math.Clamp(savedOnsetThreshold, 0.05, 1.0);
             if (settings?.FrameThreshold is { } savedFrameThreshold)
                 FrameThreshold = Math.Clamp(savedFrameThreshold, 0.05, 1.0);
+            if (settings?.CleanUpPianoNotes is { } savedCleanUp)
+                CleanUpPianoNotes = savedCleanUp;
+
             if (settings?.MinimumNoteLengthMs is { } savedMinimumNoteLengthMs)
                 MinimumNoteLengthMs = Math.Clamp(savedMinimumNoteLengthMs, 0, 400);
         }
@@ -1382,7 +1403,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowNoteLabels = ShowNoteLabels,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
-                MinimumNoteLengthMs = MinimumNoteLengthMs
+                MinimumNoteLengthMs = MinimumNoteLengthMs,
+                CleanUpPianoNotes = CleanUpPianoNotes
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -1462,5 +1484,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public double? FrameThreshold { get; set; }
 
         public double? MinimumNoteLengthMs { get; set; }
+
+        public bool? CleanUpPianoNotes { get; set; }
     }
 }

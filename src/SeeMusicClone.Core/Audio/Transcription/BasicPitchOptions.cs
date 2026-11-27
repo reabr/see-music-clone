@@ -38,6 +38,29 @@ public sealed record BasicPitchOptions
     /// <summary>Highest MIDI note to keep. Defaults to C8, the top of an 88-key piano.</summary>
     public int MaximumMidiNote { get; init; } = PianoLayoutHelper.HighestNote;
 
+    /// <summary>
+    /// Remove quiet notes at harmonic intervals (octave, octave + fifth, two octaves...) above a louder
+    /// note sounding at the same time. Basic Pitch reports a piano note's overtones as extra notes.
+    /// </summary>
+    public bool SuppressOvertones { get; init; } = true;
+
+    /// <summary>
+    /// A note above a louder one at a harmonic interval is dropped when its energy is below this
+    /// fraction of the louder note's. Higher removes more overtones but also more real octaves.
+    /// </summary>
+    public double OvertoneEnergyRatio { get; init; } = 0.75;
+
+    /// <summary>
+    /// Join a held note that was split into repeats because other keys were struck while it rang.
+    /// </summary>
+    public bool MergeRetriggers { get; init; } = true;
+
+    /// <summary>Sustain energy rise needed at a same-key boundary to count as a real re-strike.</summary>
+    public double RetriggerMinimumRise { get; init; } = 0.22;
+
+    /// <summary>Onset activation at a same-key boundary that counts as a real re-strike on its own.</summary>
+    public double RetriggerOnsetConfidence { get; init; } = 0.93;
+
     /// <summary>Number of audio windows pushed through the model per inference call.</summary>
     public int BatchSize { get; init; } = 8;
 
@@ -51,6 +74,12 @@ public sealed record BasicPitchOptions
             throw new ArgumentOutOfRangeException(nameof(MinimumNoteLengthMilliseconds));
         if (EnergyToleranceFrames < 1)
             throw new ArgumentOutOfRangeException(nameof(EnergyToleranceFrames));
+        if (OvertoneEnergyRatio is < 0 or > 2)
+            throw new ArgumentOutOfRangeException(nameof(OvertoneEnergyRatio), OvertoneEnergyRatio, "Must be in [0, 2].");
+        if (RetriggerMinimumRise is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(nameof(RetriggerMinimumRise), RetriggerMinimumRise, "Must be in [0, 1].");
+        if (RetriggerOnsetConfidence is <= 0 or > 1)
+            throw new ArgumentOutOfRangeException(nameof(RetriggerOnsetConfidence), RetriggerOnsetConfidence, "Must be in (0, 1].");
         if (BatchSize < 1)
             throw new ArgumentOutOfRangeException(nameof(BatchSize));
         if (MinimumMidiNote < 0 || MaximumMidiNote > 127 || MinimumMidiNote > MaximumMidiNote)
