@@ -1,8 +1,9 @@
 # See Music Clone
 
-A Windows desktop piano-roll visualizer for MIDI and audio files. Load a MIDI file
-or transcribe piano audio into notes, play it with synchronized falling notes, tune
-the visual timing, save the result as a MIDI file, and export visualizations as MP4 video.
+A Windows desktop piano-roll visualizer for MIDI, audio, video, and sheet music. Load a
+MIDI file, transcribe a piano recording or video into notes, or read printed sheet music,
+then play it with synchronized falling notes, save the result as a MIDI file, and export
+YouTube-ready MP4 videos with sound.
 
 ## Features
 
@@ -23,6 +24,8 @@ the visual timing, save the result as a MIDI file, and export visualizations as 
 - Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
 - Songs opened from a video can show that video picture-in-picture in the export
 - Cancel any export; progress shows an estimate of the time left
+- Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
+  printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
 - Shared layout logic between the live WPF view and the headless video renderer
 
@@ -31,6 +34,11 @@ the visual timing, save the result as a MIDI file, and export visualizations as 
 - Windows
 - .NET 8 SDK with the Windows desktop workload
 - ffmpeg on `PATH` for video export and video import
+
+Optional:
+
+- A SoundFont (`.sf2`) so exported MIDI videos have sound, e.g. GeneralUser GS
+- [Audiveris](https://audiveris.github.io) (needs Java) to read pictures and PDFs of sheet music
 
 Live playback uses the system MIDI output device. On Windows, the built-in
 Microsoft GS Wavetable Synth is usually available without extra setup.
@@ -51,8 +59,9 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
 ## Using The App
 
 1. Pick a transcription mode next to `Open File`. `Piano (chords)` is the default.
-2. Click `Open File` and choose a MIDI, audio, or video file.
-3. For audio or video, wait for analysis to finish. The button can cancel analysis.
+2. Click `Open File` and choose a MIDI, audio, video, or sheet music file.
+3. For audio, video, or a sheet music picture, wait for analysis to finish. The button
+   can cancel analysis.
 4. Use `Play`, `Pause`, `Stop`, and the seek bar to control playback.
 5. Adjust `Note Speed` to change how quickly notes fall on screen.
 6. Adjust `Playback` to change MIDI playback speed. Audio files play at original speed.
@@ -63,6 +72,9 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
    For songs opened from a video, `Show video` puts the original video in the top-right corner.
    Click `Cancel Export` to stop; the unfinished file is deleted.
 10. Click `Batch Render` to export every MIDI file in a folder.
+
+Settings such as colors, export resolution, fps, quality, SoundFont, and the Audiveris
+location are remembered in `%LOCALAPPDATA%\SeeMusicClone\settings.json`.
 
 ## Transcription Modes
 
@@ -76,6 +88,23 @@ chords: overlapping notes collapse into whichever pitch is loudest.
 
 Neither mode separates instruments. Transcribing a full mixed track will pick up
 whatever is pitched and prominent, not only the piano.
+
+## Sheet Music
+
+MusicXML files (`.musicxml`, `.xml`, `.mxl`) open directly: notes, chords, ties, both
+staves, tempo and dynamics marks, transposing instruments, and repeats with first and
+second endings are read. D.C., D.S. and Coda jumps are not followed. Scores without a
+tempo mark play at 120 BPM. MuseScore.com and IMSLP offer many scores as MusicXML.
+
+Pictures and PDFs (`.png`, `.jpg`, `.tif`, `.bmp`, `.pdf`) are read with
+[Audiveris](https://audiveris.github.io), a free optical music recognition program that
+you install separately (it needs Java). The app finds it in Program Files or on `PATH`,
+or asks you to locate `Audiveris.exe` once. Recognition takes roughly 30 seconds per page.
+
+Recognition is never perfect. Use clean, straight, printed scans at 300 DPI or more;
+phone photos and handwriting give poor results. The recognized `.mxl` is saved next to
+the picture (existing files are never overwritten), so you can fix wrong notes in
+MuseScore and open the corrected `.mxl` again.
 
 ## Video Export
 
@@ -100,9 +129,15 @@ For batch export, choose:
 
 - input folder containing `.mid` or `.midi` files
 - output folder for generated `.mp4` files
-- resolution
-- frame rate
+- resolution (720p, 1080p, 4K, or vertical 1080x1920)
+- frame rate (30 or 60)
 - note speed
+- quality
+- optional title card and note labels
+- optional SoundFont, so every video gets piano sound
+
+Fps, quality, and SoundFont start with the main window's export settings. `Cancel`
+stops the run; files already finished are kept.
 
 If ffmpeg is not on `PATH`, set `BatchRenderOptions.FfmpegPath` to the full path
 of `ffmpeg.exe`.
@@ -114,9 +149,9 @@ Directory.Build.props    shared compiler/analyzer settings
 Directory.Packages.props central NuGet package versions
 src/
   SeeMusicClone.App/      WPF desktop application
-  SeeMusicClone.Core/     MIDI loading, playback helpers, rendering, and export
+  SeeMusicClone.Core/     MIDI, audio, sheet music, playback helpers, rendering, and export
 tests/
-  SeeMusicClone.Core.Tests/ focused unit tests for core audio behavior
+  SeeMusicClone.Core.Tests/ unit tests for the core library
 ```
 
 Key files:
@@ -135,7 +170,12 @@ Key files:
 - `src/SeeMusicClone.Core/Playback/PlaybackController.cs` - MIDI playback control
 - `src/SeeMusicClone.Core/Rendering/PianoLayout.cs` - shared key layout
 - `src/SeeMusicClone.Core/Rendering/FrameRenderer.cs` - headless frame renderer
-- `src/SeeMusicClone.Core/Batch/BatchRenderer.cs` - ffmpeg video export pipeline
+- `src/SeeMusicClone.Core/Batch/BatchRenderer.cs` - ffmpeg video export pipeline (audio mux, video overlay, cancel)
+- `src/SeeMusicClone.Core/Audio/MidiAudioRenderer.cs` - MIDI to WAV with a SoundFont for exports
+- `src/SeeMusicClone.Core/Media/MediaAudioExtractor.cs` - pulls the soundtrack out of video files
+- `src/SeeMusicClone.Core/Notation/MusicXmlLoader.cs` - MusicXML / `.mxl` to notes
+- `src/SeeMusicClone.Core/Notation/SheetMusicImporter.cs` - sheet music to a playable MIDI song
+- `src/SeeMusicClone.Core/Notation/AudiverisRunner.cs` - runs Audiveris on pictures and PDFs
 
 ## Dependencies
 
@@ -145,6 +185,8 @@ Key files:
 - `Microsoft.ML.OnnxRuntime` for neural transcription inference
 - `SkiaSharp` for headless frame rendering during export
 - `ffmpeg` for MP4 encoding
+- Audiveris (optional, separate install, AGPL) for reading pictures and PDFs of sheet music.
+  It is run as a separate program and is not bundled
 
 The piano transcription model is Spotify's Basic Pitch (`nmp.onnx`, Apache-2.0, 230 KB).
 It is embedded in `SeeMusicClone.Core` at
@@ -163,6 +205,15 @@ If export fails, confirm that `ffmpeg` is installed and available from a termina
 ```powershell
 ffmpeg -version
 ```
+
+The error message includes ffmpeg's own last line, which usually names the problem.
+Restart the app after installing ffmpeg so it sees the updated `PATH`.
+
+If an exported MIDI video is silent, choose a SoundFont with `Piano Sound`.
+
+If a picture of sheet music gives no notes or many wrong ones, use a sharper, straight,
+printed scan (300 DPI or more), or fix the saved `.mxl` in MuseScore and open it again.
+If Audiveris is not found, install it or point the app to `Audiveris.exe` when asked.
 
 If restore fails because a package version is unavailable, update the affected
 package version in the relevant `.csproj` file and restore again.

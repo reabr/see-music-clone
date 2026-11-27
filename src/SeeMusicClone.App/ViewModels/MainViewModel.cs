@@ -14,6 +14,7 @@ using SeeMusicClone.Core.Audio.Transcription;
 using SeeMusicClone.Core.Media;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
+using SeeMusicClone.Core.Notation;
 using SeeMusicClone.Core.Playback;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
@@ -39,9 +40,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
 
-    // Temp WAV pulled out of an opened video. Playback and export read it, so it lives until the
-    // next song replaces it or the app closes.
-    private string? _extractedAudioPath;
+    // Temp file the current song plays from: audio pulled out of a video, or MIDI converted from
+    // sheet music. Playback and export read it, so it lives until the next song replaces it or the app closes.
+    private string? _tempSongFilePath;
+
+    private string? _audiverisPath;
 
     // Built on first piano transcription and kept alive: loading the ONNX model costs far more
     // than running it, so re-creating it per file would show up as a delay on every open.
@@ -677,11 +680,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         var dialog = new OpenFileDialog
         {
-            Filter = $"Music and video files|*.mid;*.midi;{AudioPatterns};{VideoPatterns}|" +
+            Filter = $"All supported files|*.mid;*.midi;{AudioPatterns};{VideoPatterns};{SheetMusicPatterns}|" +
                      "MIDI files (*.mid;*.midi)|*.mid;*.midi|" +
                      $"Audio files|{AudioPatterns}|" +
-                     $"Video files|{VideoPatterns}|All files (*.*)|*.*",
-            Title = "Open MIDI, audio, or video file"
+                     $"Video files|{VideoPatterns}|" +
+                     $"Sheet music (MusicXML, picture, PDF)|{SheetMusicPatterns}|All files (*.*)|*.*",
+            Title = "Open MIDI, audio, video, or sheet music"
         };
 
         if (dialog.ShowDialog() != true) return;
@@ -702,6 +706,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
+            if (MusicXmlLoader.IsMusicXmlFile(dialog.FileName))
+            {
+                await LoadSheetMusicAsync(new[] { dialog.FileName }, dialog.FileName, savedScores: 0);
+                return;
+            }
+
             if (IsPlaying)
             {
                 _playback.Pause();
@@ -712,6 +722,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             using var cancellation = new CancellationTokenSource();
             _audioTranscriptionCts = cancellation;
             IsAnalyzingAudio = true;
+
+            if (AudiverisRunner.IsSheetMusicImage(dialog.FileName))
+            {
+                await RecognizeSheetMusicAsync(dialog.FileName, cancellation.Token);
+                return;
+            }
 
             var audioPath = dialog.FileName;
             string? extractedAudioPath = null;
@@ -759,7 +775,131 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void LoadSong(MidiSong song, string? extractedAudioPath = null)
+    /// <summary>Converts MusicXML to a temp MIDI file and loads it like any MIDI song.</summary>
+    private async Task LoadSheetMusicAsync(IReadOnlyList<string> scorePaths, string sourcePath, int savedScores)
+    {
+        StatusText = $"Reading notes from {Path.GetFileName(sourcePath)}...";
+        var midiPath = SheetMusicImporter.CreateTempMidiPath(sourcePath);
+        MidiSong song;
+        try
+        {
+            song = await Task.Run(() => SheetMusicImporter.ImportToMidi(scorePaths, midiPath));
+            LoadSong(song, midiPath);
+        }
+        catch
+        {
+            MediaAudioExtractor.DeleteExtractedAudio(midiPath);
+            throw;
+        }
+
+        StatusText = $"{song.FileName}: {song.Notes.Count} notes from sheet music, {song.DurationSeconds:0.0}s" +
+                     (savedScores > 0
+                         ? ". The recognized score was saved next to the picture so you can fix mistakes in MuseScore."
+                         : string.Empty);
+    }
+
+    /// <summary>Runs Audiveris on a picture/PDF of sheet music, then loads the recognized score.</summary>
+    private async Task RecognizeSheetMusicAsync(string imagePath, CancellationToken cancellationToken)
+    {
+        var audiveris = AudiverisRunner.FindExecutable(_audiverisPath) ?? LocateAudiveris();
+        if (audiveris == null)
+        {
+            StatusText = "Reading sheet music needs Audiveris.";
+            return;
+        }
+
+        if (_audiverisPath != audiveris)
+        {
+            _audiverisPath = audiveris;
+            SaveUserSettings();
+        }
+
+        var name = Path.GetFileName(imagePath);
+        var workFolder = Path.Combine(Path.GetTempPath(), "SeeMusicClone", Guid.NewGuid().ToString("N"));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        elapsedTimer.Tick += (_, _) =>
+            StatusText = $"Reading sheet music in {name}: {stopwatch.Elapsed:m\\:ss} (about 30 s per page)";
+        StatusText = $"Reading sheet music in {name} (about 30 s per page)...";
+        elapsedTimer.Start();
+
+        try
+        {
+            var scores = await AudiverisRunner.RecognizeAsync(imagePath, audiveris, workFolder, cancellationToken);
+            elapsedTimer.Stop();
+            int saved = SaveRecognizedScores(scores, imagePath);
+            await LoadSheetMusicAsync(scores, imagePath, saved);
+        }
+        finally
+        {
+            elapsedTimer.Stop();
+            try
+            {
+                if (Directory.Exists(workFolder))
+                    Directory.Delete(workFolder, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies the recognized MusicXML next to the picture (never overwriting) so wrong notes can be
+    /// fixed in a notation editor and the corrected score opened again. Returns how many were saved.
+    /// </summary>
+    private static int SaveRecognizedScores(IReadOnlyList<string> scores, string imagePath)
+    {
+        var folder = Path.GetDirectoryName(imagePath);
+        if (string.IsNullOrWhiteSpace(folder))
+            return 0;
+
+        int saved = 0;
+        foreach (var score in scores)
+        {
+            try
+            {
+                var target = Path.Combine(folder, Path.GetFileName(score));
+                if (File.Exists(target))
+                    continue;
+                File.Copy(score, target);
+                saved++;
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return saved;
+    }
+
+    private static string? LocateAudiveris()
+    {
+        var answer = MessageBox.Show(
+            "Reading notes from a picture or PDF needs Audiveris, a free sheet-music reader.\n\n" +
+            "Install it from https://audiveris.github.io (it also needs Java), then open the picture again.\n\n" +
+            "Already installed somewhere else? Click Yes to locate Audiveris.exe.",
+            "Audiveris needed",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (answer != MessageBoxResult.Yes)
+            return null;
+
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Audiveris (Audiveris.exe, Audiveris.bat)|Audiveris.exe;Audiveris.bat;audiveris.bat|Programs (*.exe;*.bat)|*.exe;*.bat",
+            Title = "Locate Audiveris"
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private void LoadSong(MidiSong song, string? tempSongFilePath = null)
     {
         _playback.Stop();
         _uiTimer.Stop();
@@ -767,10 +907,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _playback.Load(song.FilePath);
         Song = song;
 
-        // The old temp WAV is no longer open once playback has loaded the new song.
-        if (_extractedAudioPath != extractedAudioPath)
-            MediaAudioExtractor.DeleteExtractedAudio(_extractedAudioPath);
-        _extractedAudioPath = extractedAudioPath;
+        // The old temp file is no longer open once playback has loaded the new song.
+        if (_tempSongFilePath != tempSongFilePath)
+            MediaAudioExtractor.DeleteExtractedAudio(_tempSongFilePath);
+        _tempSongFilePath = tempSongFilePath;
 
         if (song.SourceType == SongSourceType.Audio)
             PlaybackSpeed = 1.0;
@@ -1038,8 +1178,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.Dispose();
         _pianoTranscriber?.Dispose();
         _playback.Dispose();
-        MediaAudioExtractor.DeleteExtractedAudio(_extractedAudioPath);
-        _extractedAudioPath = null;
+        MediaAudioExtractor.DeleteExtractedAudio(_tempSongFilePath);
+        _tempSongFilePath = null;
     }
 
     private void SeekTo(double seconds)
@@ -1092,6 +1232,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     private const string AudioPatterns = "*.wav;*.mp3;*.aiff;*.aif;*.wma;*.m4a;*.aac";
+    private static readonly string SheetMusicPatterns = string.Join(";",
+        MusicXmlLoader.Extensions.Concat(AudiverisRunner.InputExtensions).Select(e => "*" + e));
     private static readonly string VideoPatterns =
         string.Join(";", MediaAudioExtractor.VideoExtensions.Select(e => "*" + e));
 
@@ -1188,6 +1330,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedQuality != null)
                 SelectedExportQuality = savedQuality;
 
+            if (!string.IsNullOrWhiteSpace(settings?.AudiverisPath))
+                _audiverisPath = settings.AudiverisPath;
+
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
 
@@ -1233,6 +1378,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportQuality = SelectedExportQuality.DisplayName,
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
+                AudiverisPath = _audiverisPath,
                 ShowNoteLabels = ShowNoteLabels,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
@@ -1306,6 +1452,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? SoundFontPath { get; set; }
 
         public bool? ShowSourceVideo { get; set; }
+
+        public string? AudiverisPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
 
