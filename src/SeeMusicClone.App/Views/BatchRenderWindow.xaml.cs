@@ -65,6 +65,14 @@ public partial class BatchRenderWindow : Window
 
     private async void RenderButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_cts != null)
+        {
+            _cts.Cancel();
+            RenderButton.IsEnabled = false;
+            ProgressText.Text = "Cancelling...";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(InputFolderBox.Text) || string.IsNullOrWhiteSpace(OutputFolderBox.Text))
         {
             MessageBox.Show("Please choose both an input and output folder.");
@@ -100,13 +108,16 @@ public partial class BatchRenderWindow : Window
             ShowNoteLabels = NoteLabelsCheckBox.IsChecked == true
         };
 
-        RenderButton.IsEnabled = false;
+        RenderButton.Content = "Cancel";
         LogList.Items.Clear();
         _cts = new CancellationTokenSource();
 
         var progress = new Progress<BatchRenderProgress>(p =>
         {
             Progress.Value = p.FractionComplete * 100;
+            ProgressText.Text = p.Stage != null
+                ? $"[{p.FileIndex + 1}/{p.TotalFiles}] {p.FileName}: {p.Stage}..."
+                : $"[{p.FileIndex + 1}/{p.TotalFiles}] {p.FileName}{FormatTimeLeft(p.EstimatedSecondsRemaining)}";
 
             if (p.IsFileComplete)
             {
@@ -137,8 +148,21 @@ public partial class BatchRenderWindow : Window
         }
         finally
         {
+            _cts.Dispose();
+            _cts = null;
+            RenderButton.Content = "Render All";
             RenderButton.IsEnabled = true;
+            ProgressText.Text = string.Empty;
         }
+    }
+
+    private static string FormatTimeLeft(double? seconds)
+    {
+        if (seconds is not { } s)
+            return string.Empty;
+
+        var time = TimeSpan.FromSeconds(Math.Ceiling(s));
+        return $" — about {(int)time.TotalMinutes}:{time.Seconds:00} left";
     }
 
     protected override void OnClosed(EventArgs e)

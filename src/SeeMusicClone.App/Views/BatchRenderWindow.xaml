@@ -258,6 +258,12 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <TextBlock x:Name="ProgressText"
+                       Grid.Column="0"
+                       Foreground="{StaticResource MutedTextBrush}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,12,0"/>
             <ProgressBar x:Name="Progress"
                          Grid.Column="1"
                          Width="240"

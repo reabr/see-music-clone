@@ -37,6 +37,12 @@ public sealed class BatchRenderOptions
     /// </summary>
     public string? SoundFontPath { get; set; }
 
+    /// <summary>
+    /// Optional source video shown picture-in-picture in the top-right corner, e.g. the
+    /// performance a transcription came from. Null shows the falling notes only.
+    /// </summary>
+    public string? OverlayVideoPath { get; set; }
+
     /// <summary>x264 constant rate factor: lower is sharper and bigger. 18 is visually lossless.</summary>
     public int Crf { get; set; } = 20;
 
@@ -52,4 +58,10 @@ public sealed class BatchRenderProgress
     public double FractionComplete { get; init; } // 0..1 for the current file
     public bool IsFileComplete { get; init; }
     public string? ErrorMessage { get; init; }
+
+    /// <summary>Linear estimate for the current file; null while there is too little progress to tell.</summary>
+    public double? EstimatedSecondsRemaining { get; init; }
+
+    /// <summary>Work happening before frames are drawn (e.g. audio synthesis); null while rendering frames.</summary>
+    public string? Stage { get; init; }
 }

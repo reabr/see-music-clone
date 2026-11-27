@@ -217,7 +217,7 @@
                              VerticalContentAlignment="Center"
                              ToolTip="Title card text (e.g. song name) shown for a few seconds before the notes start. Leave empty for no title card."
                              Margin="0,0,8,0"/>
-                    <Button Content="Export Video"
+                    <Button Content="{Binding ExportButtonText}"
                             Command="{Binding ExportCurrentCommand}"
                             Style="{StaticResource QuietButton}"
                             Margin="0,0,8,0"/>
@@ -489,6 +489,13 @@
                                 Command="{Binding ChooseSoundFontCommand}"
                                 Style="{StaticResource QuietButton}"
                                 ToolTip="{Binding SoundFontToolTip}"/>
+                        <CheckBox Content="Show video"
+                                  IsChecked="{Binding ShowSourceVideo}"
+                                  IsEnabled="{Binding CanShowSourceVideo}"
+                                  Foreground="{StaticResource TextBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="12,0,0,0"
+                                  ToolTip="For songs opened from a video: show the original video in the top-right corner of the export"/>
                     </StackPanel>
                 </WrapPanel>
             </Grid>

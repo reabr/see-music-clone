@@ -57,6 +57,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             {
                 OnPropertyChanged(nameof(DurationDisplay));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
+                OnPropertyChanged(nameof(CanShowSourceVideo));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -451,6 +452,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showSourceVideo = true;
+    /// <summary>Overlay the original video picture-in-picture when exporting a song transcribed from video.</summary>
+    public bool ShowSourceVideo
+    {
+        get => _showSourceVideo;
+        set
+        {
+            if (SetField(ref _showSourceVideo, value))
+                SaveUserSettings();
+        }
+    }
+
+    public bool CanShowSourceVideo => Song?.SourceVideoPath != null && !IsExporting;
+
     private string? _soundFontPath;
     /// <summary>SoundFont used to give MIDI exports sound. Null keeps MIDI exports silent.</summary>
     public string? SoundFontPath
@@ -515,7 +530,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SeekForwardCommand = new RelayCommand(_ => SeekBy(5), _ => Song != null && !IsAnalyzingAudio);
         ExportCurrentCommand = new RelayCommand(
             _ => ExportCurrentVideo(),
-            _ => Song is { Notes.Count: > 0 } && !IsExporting && !IsAnalyzingAudio);
+            _ => IsExporting || (Song is { Notes.Count: > 0 } && !IsAnalyzingAudio));
         SaveMidiCommand = new RelayCommand(
             _ => SaveMidi(),
             _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
@@ -716,6 +731,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 var transcriber = GetTranscriptionEngine();
                 song = await Task.Run(() =>
                     transcriber.Transcribe(audioPath, progress, cancellation.Token));
+                if (extractedAudioPath != null)
+                    song = song.WithSourceVideo(dialog.FileName);
                 LoadSong(song, extractedAudioPath);
                 StatusText = $"{song.FileName}: {song.Notes.Count} notes ({transcriber.DisplayName})";
             }
@@ -854,13 +871,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set
         {
             if (SetField(ref _isExporting, value))
+            {
+                OnPropertyChanged(nameof(ExportButtonText));
+                OnPropertyChanged(nameof(CanShowSourceVideo));
                 CommandManager.InvalidateRequerySuggested();
+            }
         }
     }
 
+    private CancellationTokenSource? _exportCts;
+
+    public string ExportButtonText => IsExporting ? "Cancel Export" : "Export Video";
+
     private async void ExportCurrentVideo()
     {
-        if (Song is not { Notes.Count: > 0 } songToExport || IsExporting) return;
+        if (IsExporting)
+        {
+            _exportCts?.Cancel();
+            StatusText = "Cancelling export...";
+            return;
+        }
+
+        if (Song is not { Notes.Count: > 0 } songToExport) return;
 
         var dialog = new SaveFileDialog
         {
@@ -895,21 +927,36 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
             AudioPath = songToExport.SourceType == SongSourceType.Audio ? songToExport.FilePath : null,
             // MIDI songs get a synthesized soundtrack when a SoundFont is chosen.
-            SoundFontPath = HasSoundFont ? SoundFontPath : null
+            SoundFontPath = HasSoundFont ? SoundFontPath : null,
+            OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
+                ? songToExport.SourceVideoPath
+                : null
         };
 
         var progress = new Progress<BatchRenderProgress>(p =>
         {
-            StatusText = p.ErrorMessage == null
-                ? $"Exporting {p.FileName}: {p.FractionComplete:P0}"
-                : $"Export failed: {p.ErrorMessage}";
+            if (_exportCts?.IsCancellationRequested == true)
+                return;
+
+            StatusText = p.ErrorMessage != null
+                ? $"Export failed: {p.ErrorMessage}"
+                : p.Stage != null
+                    ? $"Exporting {p.FileName}: {p.Stage}..."
+                    : $"Exporting {p.FileName}: {p.FractionComplete:P0}{FormatTimeLeft(p.EstimatedSecondsRemaining)}";
         });
 
+        using var cancellation = new CancellationTokenSource();
+        _exportCts = cancellation;
         try
         {
             var renderer = new BatchRenderer();
-            await Task.Run(() => renderer.RenderSongAsync(songToExport, dialog.FileName, options, progress));
+            var token = cancellation.Token;
+            await Task.Run(() => renderer.RenderSongAsync(songToExport, dialog.FileName, options, progress, token));
             StatusText = $"Exported {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Export cancelled.";
         }
         catch (Exception ex)
         {
@@ -919,8 +966,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            _exportCts = null;
             IsExporting = false;
         }
+    }
+
+    private static string FormatTimeLeft(double? seconds)
+    {
+        if (seconds is not { } s)
+            return string.Empty;
+
+        var time = TimeSpan.FromSeconds(Math.Ceiling(s));
+        return time.TotalHours >= 1
+            ? $" — about {(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00} left"
+            : $" — about {time.Minutes}:{time.Seconds:00} left";
     }
 
     private void SaveMidi()
@@ -972,6 +1031,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _audioTranscriptionCts?.Cancel();
+        _exportCts?.Cancel();
         _uiTimer.Stop();
         _audioNoteDetector.PitchDetected -= OnAudioPitchDetected;
         _audioNoteDetector.CaptureStopped -= OnAudioCaptureStopped;
@@ -1128,6 +1188,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedQuality != null)
                 SelectedExportQuality = savedQuality;
 
+            if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
+                ShowSourceVideo = savedShowSourceVideo;
+
             if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
                 SoundFontPath = settings.SoundFontPath;
 
@@ -1169,6 +1232,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportFps = SelectedExportFps,
                 ExportQuality = SelectedExportQuality.DisplayName,
                 SoundFontPath = SoundFontPath,
+                ShowSourceVideo = ShowSourceVideo,
                 ShowNoteLabels = ShowNoteLabels,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
@@ -1240,6 +1304,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? ExportQuality { get; set; }
 
         public string? SoundFontPath { get; set; }
+
+        public bool? ShowSourceVideo { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
 

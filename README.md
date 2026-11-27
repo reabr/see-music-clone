@@ -21,6 +21,8 @@ the visual timing, save the result as a MIDI file, and export visualizations as 
 - Export the current song to MP4; songs transcribed from audio or video keep their original sound in the MP4
 - MIDI exports get a piano soundtrack synthesized from a SoundFont (`.sf2`) you choose
 - Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
+- Songs opened from a video can show that video picture-in-picture in the export
+- Cancel any export; progress shows an estimate of the time left
 - Batch render every MIDI file in a folder
 - Shared layout logic between the live WPF view and the headless video renderer
 
@@ -58,6 +60,8 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
 8. Adjust `Audio Sync` if the visuals need to lead or lag the audio slightly.
 9. Pick resolution, fps, and quality under `Export`, then click `Export Video`. Audio and video sources
    include their soundtrack; MIDI songs get sound when `Piano Sound` has a SoundFont selected.
+   For songs opened from a video, `Show video` puts the original video in the top-right corner.
+   Click `Cancel Export` to stop; the unfinished file is deleted.
 10. Click `Batch Render` to export every MIDI file in a folder.
 
 ## Transcription Modes
@@ -87,6 +91,10 @@ a SoundFont, MIDI videos stay silent.
 
 Note speed is tuned for 1080p and scaled with the frame size, so a 4K video shows the
 same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.
+
+When a song was opened from a video and `Show video` is on, the original video is
+overlaid picture-in-picture in the top-right corner (about a third of the width in
+landscape, half in Shorts), starting with the notes after the title card.
 
 For batch export, choose:
 

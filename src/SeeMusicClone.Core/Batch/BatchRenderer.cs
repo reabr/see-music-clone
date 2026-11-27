@@ -37,6 +37,10 @@ public sealed class BatchRenderer
             {
                 await RenderSingleFileAsync(file, i, files.Count, options, progress, cancellationToken);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 progress.Report(new BatchRenderProgress
@@ -156,6 +160,13 @@ public sealed class BatchRenderer
         }
 
         // MIDI songs have no recording: synthesize one with the SoundFont and mux it in.
+        progress.Report(new BatchRenderProgress
+        {
+            FileName = song.FileName,
+            FileIndex = fileIndex,
+            TotalFiles = totalFiles,
+            Stage = "Synthesizing piano audio"
+        });
         var wavPath = Path.Combine(Path.GetTempPath(), "SeeMusicClone", Guid.NewGuid().ToString("N") + ".wav");
         try
         {
@@ -224,14 +235,42 @@ public sealed class BatchRenderer
         foreach (var arg in BuildFfmpegArguments(options, outputPath, audioPath, titleFrameCount))
             psi.ArgumentList.Add(arg);
 
-        using var process = Process.Start(psi)
-            ?? throw new InvalidOperationException("Could not start ffmpeg. Check that it is installed and on PATH, or set BatchRenderOptions.FfmpegPath.");
-
-        // Drain stderr so ffmpeg doesn't block on a full pipe buffer.
-        _ = Task.Run(() => process.StandardError.ReadToEndAsync(), cancellationToken);
-
-        using (var stdin = process.StandardInput.BaseStream)
+        Process process;
+        try
         {
+            process = Process.Start(psi)
+                ?? throw new InvalidOperationException(FfmpegMissingMessage);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new InvalidOperationException(FfmpegMissingMessage, ex);
+        }
+
+        using var _ = process;
+
+        // Drain stderr so ffmpeg doesn't block on a full pipe buffer, and keep it for error messages.
+        var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+
+        var stopwatch = Stopwatch.StartNew();
+        void Report(int framesDone)
+        {
+            double fraction = framesDone / (double)totalFrames;
+            progress.Report(new BatchRenderProgress
+            {
+                FileName = song.FileName,
+                FileIndex = fileIndex,
+                TotalFiles = totalFiles,
+                FractionComplete = fraction,
+                IsFileComplete = false,
+                EstimatedSecondsRemaining = EstimateSecondsRemaining(stopwatch.Elapsed.TotalSeconds, fraction)
+            });
+        }
+
+        bool ffmpegClosedEarly = false;
+        try
+        {
+            using var stdin = process.StandardInput.BaseStream;
+
             if (titleFrameCount > 0)
             {
                 var titleText = string.IsNullOrWhiteSpace(options.TitleText)
@@ -245,16 +284,7 @@ public sealed class BatchRenderer
                     await stdin.WriteAsync(titlePixels, cancellationToken);
 
                     if (frame % 5 == 0 || frame == titleFrameCount - 1)
-                    {
-                        progress.Report(new BatchRenderProgress
-                        {
-                            FileName = song.FileName,
-                            FileIndex = fileIndex,
-                            TotalFiles = totalFiles,
-                            FractionComplete = (frame + 1) / (double)totalFrames,
-                            IsFileComplete = false
-                        });
-                    }
+                        Report(frame + 1);
                 }
             }
 
@@ -267,21 +297,34 @@ public sealed class BatchRenderer
                 await stdin.WriteAsync(pixels, cancellationToken);
 
                 if (frame % 5 == 0 || frame == noteFrameCount - 1)
-                {
-                    progress.Report(new BatchRenderProgress
-                    {
-                        FileName = song.FileName,
-                        FileIndex = fileIndex,
-                        TotalFiles = totalFiles,
-                        FractionComplete = (titleFrameCount + frame + 1) / (double)totalFrames,
-                        IsFileComplete = false
-                    });
-                }
+                    Report(titleFrameCount + frame + 1);
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Stop ffmpeg and remove the half-written file so a cancelled export leaves nothing behind.
+            TryKill(process);
+            await WaitQuietlyAsync(process);
+            TryDelete(outputPath);
+            throw;
+        }
+        catch (IOException)
+        {
+            // ffmpeg exited while frames were still being written (bad input, codec error...).
+            // Its exit code and stderr below explain why.
+            ffmpegClosedEarly = true;
+        }
 
-        await process.WaitForExitAsync(cancellationToken);
-        var errorMessage = process.ExitCode != 0 ? $"ffmpeg exited with code {process.ExitCode}" : null;
+        await process.WaitForExitAsync(CancellationToken.None);
+        var stderr = await stderrTask;
+
+        string? errorMessage = null;
+        if (process.ExitCode != 0 || ffmpegClosedEarly)
+        {
+            var detail = LastMeaningfulLine(stderr);
+            errorMessage = $"ffmpeg exited with code {process.ExitCode}" +
+                           (string.IsNullOrEmpty(detail) ? string.Empty : $": {detail}");
+        }
 
         progress.Report(new BatchRenderProgress
         {
@@ -294,6 +337,67 @@ public sealed class BatchRenderer
         });
 
         return errorMessage;
+    }
+
+    private const string FfmpegMissingMessage =
+        "Could not start ffmpeg. Check that it is installed and on PATH, or set BatchRenderOptions.FfmpegPath.";
+
+    /// <summary>Linear time-left estimate; null until there is enough progress to be meaningful.</summary>
+    public static double? EstimateSecondsRemaining(double elapsedSeconds, double fractionComplete)
+    {
+        if (fractionComplete < 0.01 || elapsedSeconds < 1.0)
+            return null;
+        if (fractionComplete >= 1.0)
+            return 0;
+
+        return elapsedSeconds * (1.0 - fractionComplete) / fractionComplete;
+    }
+
+    private static string? LastMeaningfulLine(string text) =>
+        text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .LastOrDefault(line => line.Length > 0);
+
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    private static async Task WaitQuietlyAsync(Process process)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     public static IReadOnlyList<string> BuildFfmpegArguments(
@@ -312,13 +416,40 @@ public sealed class BatchRenderer
         };
 
         bool hasAudio = !string.IsNullOrWhiteSpace(audioPath);
+        bool hasOverlay = !string.IsNullOrWhiteSpace(options.OverlayVideoPath);
+        int nextInput = 1;
+        int audioInput = -1;
+        int overlayInput = -1;
+
         if (hasAudio)
         {
             args.AddRange(new[] { "-i", audioPath! });
-            args.AddRange(new[] { "-map", "0:v:0", "-map", "1:a:0" });
+            audioInput = nextInput++;
+        }
 
-            // The title card holds the notes back; delay the soundtrack by the same amount.
-            long delayMs = (long)Math.Round(titleFrameCount * 1000.0 / options.Fps);
+        if (hasOverlay)
+        {
+            args.AddRange(new[] { "-i", options.OverlayVideoPath! });
+            overlayInput = nextInput++;
+        }
+
+        // The title card holds the notes back; delay the soundtrack and source video by the same amount.
+        double delaySeconds = titleFrameCount / (double)options.Fps;
+        long delayMs = (long)Math.Round(delaySeconds * 1000.0);
+
+        if (hasOverlay)
+        {
+            args.AddRange(new[] { "-filter_complex", BuildOverlayFilter(options, overlayInput, delaySeconds) });
+            args.AddRange(new[] { "-map", "[outv]" });
+        }
+        else
+        {
+            args.AddRange(new[] { "-map", "0:v:0" });
+        }
+
+        if (hasAudio)
+        {
+            args.AddRange(new[] { "-map", $"{audioInput}:a:0" });
             if (delayMs > 0)
                 args.AddRange(new[] { "-af", $"adelay={delayMs}:all=1" });
 
@@ -337,5 +468,35 @@ public sealed class BatchRenderer
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath
         });
         return args;
+    }
+
+    /// <summary>
+    /// Picture-in-picture of the source video in the top-right corner, above the falling notes.
+    /// About a third of the width in landscape, half in portrait (Shorts), with a thin light border.
+    /// </summary>
+    public static string BuildOverlayFilter(BatchRenderOptions options, int overlayInput, double delaySeconds)
+    {
+        var (pipWidth, margin, border) = GetOverlayLayout(options.Width, options.Height);
+        var delay = delaySeconds.ToString("0.###", CultureInfo.InvariantCulture);
+
+        var pip =
+            $"[{overlayInput}:v]scale={pipWidth}:-2," +
+            $"pad=iw+{2 * border}:ih+{2 * border}:{border}:{border}:color=white@0.85," +
+            $"setpts=PTS-STARTPTS+{delay}/TB[pip]";
+
+        var overlay = $"[0:v][pip]overlay=W-w-{margin}:{margin}:eof_action=pass";
+        if (delaySeconds > 0)
+            overlay += $":enable='gte(t,{delay})'";
+
+        return $"{pip};{overlay}[outv]";
+    }
+
+    public static (int PipWidth, int Margin, int Border) GetOverlayLayout(int width, int height)
+    {
+        double fraction = width >= height ? 0.32 : 0.5;
+        int pipWidth = (int)Math.Round(width * fraction / 2.0) * 2; // even, as yuv420p needs
+        int margin = Math.Max(8, (int)Math.Round(Math.Min(width, height) * 0.025));
+        int border = Math.Max(2, (int)Math.Round(pipWidth * 0.006));
+        return (pipWidth, margin, border);
     }
 }
