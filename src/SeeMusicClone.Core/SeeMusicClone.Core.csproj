@@ -15,8 +15,13 @@
   <ItemGroup>
     <!-- Spotify Basic Pitch (Apache-2.0). 230 KB, embedded so the app has no side-car model file. -->
     <EmbeddedResource Include="Audio\Transcription\Assets\nmp.onnx" />
-    <!-- Runs Transkun in the user's Python environment (see tools/setup-transkun.ps1). -->
-    <EmbeddedResource Include="Audio\Transcription\Assets\transkun_runner.py" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Transkun V2 (MIT), exported by tools/export-transkun-onnx.py. 57 MB, so copied next to the
+         app (Models\) rather than embedded; flows to the app and test outputs via ProjectReference. -->
+    <None Include="Audio\Transcription\Assets\Transkun\*.onnx" Link="Models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Audio\Transcription\Assets\Transkun\LICENSE" Link="Models\Transkun-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

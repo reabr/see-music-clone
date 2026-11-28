@@ -92,6 +92,31 @@ public sealed class PlaybackController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Plays <paramref name="notes"/> through the MIDI synthesizer instead of a file, so a song
+    /// transcribed from a recording can be heard as piano (and its speed changed).
+    /// </summary>
+    public void LoadNotes(IReadOnlyList<PianoNote> notes, int outputDeviceIndex = 0)
+    {
+        Stop();
+
+        try
+        {
+            _midiFile = Midi.MidiWriter.Build(notes);
+
+            if (OutputDevice.GetAll().Any())
+                _outputDevice = OutputDevice.GetByIndex(outputDeviceIndex);
+
+            _playback = _midiFile.GetPlayback(_outputDevice);
+            _playback.Speed = _speed;
+        }
+        catch
+        {
+            Stop();
+            throw;
+        }
+    }
+
     public void Play()
     {
         _playback?.Start();

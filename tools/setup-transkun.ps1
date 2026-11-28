@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    One-time setup of the Transkun piano transcription engine for See Music Clone.
+    Developer only: Python environment with the original Transkun, used to re-export the ONNX
+    models with tools/export-transkun-onnx.py. The app itself needs no Python.
 
 .DESCRIPTION
     Creates a private Python environment in %LOCALAPPDATA%\SeeMusicClone\transkun-env and installs
@@ -63,4 +64,4 @@ Write-Host 'Checking the installation ...'
 if ($LASTEXITCODE -ne 0) { throw 'The Transkun environment does not import correctly.' }
 
 Write-Host ''
-Write-Host "Done. In See Music Clone pick 'Piano - best (Transkun)' and open your audio file."
+Write-Host "Done. Add 'pip install onnx onnxruntime onnxscript', then run tools\export-transkun-onnx.py."

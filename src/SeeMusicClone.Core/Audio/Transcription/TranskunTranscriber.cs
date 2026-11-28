@@ -1,8 +1,3 @@
-using System.Diagnostics;
-using System.Reflection;
-using System.Text;
-using NAudio.Wave;
-using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 
 namespace SeeMusicClone.Core.Audio.Transcription;
@@ -10,169 +5,220 @@ namespace SeeMusicClone.Core.Audio.Transcription;
 /// <summary>
 /// Piano transcription with Transkun V2 (MIT licence), a piano-specific model that is far more
 /// accurate than Basic Pitch on piano: on a real solo-piano recording scored against its sheet
-/// music it reached F1 0.99 versus 0.92. It runs in a separate Python environment that the user
-/// sets up once with tools/setup-transkun.ps1; the app decodes the audio to WAV itself, so the
-/// environment needs no ffmpeg.
+/// music it reached F1 0.99 versus 0.92. Runs natively: the network is ONNX (see
+/// <see cref="TranskunModel"/>) and the decoding is a C# port (see <see cref="TranskunDecoder"/>)
+/// of Transkun's own transcribe(), so the results match the Python package.
 /// </summary>
-public sealed class TranskunTranscriber : ITranscriptionEngine
+public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
 {
-    private const int ModelSampleRate = 44100;
-    private const string RunnerResource = "SeeMusicClone.Core.Audio.Transcription.Assets.transkun_runner.py";
+    // Transkun.transcribe defaults: 16 s segments every 8 s, the first and last padded by 8 s.
+    private const int PadSamples = 8 * TranskunModel.SampleRate;
+    private const int StepFrames = (PadSamples + TranskunModel.HopSize - 1) / TranskunModel.HopSize; // 345
+    private const int StepSamples = StepFrames * TranskunModel.HopSize;
+    private const int FirstForcedStart = PadSamples / TranskunModel.HopSize; // 344
+    private static readonly int LastFrameIndex = (int)Math.Round((double)TranskunModel.SegmentSamples / TranskunModel.HopSize);
+    private const double FrameSeconds = (double)TranskunModel.HopSize / TranskunModel.SampleRate;
 
-    // Roughly 0.5 s of CPU per second of audio, used only to animate progress.
-    private const double ExpectedSecondsPerAudioSecond = 0.6;
+    private readonly object _modelLock = new();
+    private readonly string? _modelFolder;
+    private TranskunModel? _model;
 
-    /// <summary>python.exe to use; null looks in <see cref="DefaultEnvironmentFolder"/>.</summary>
-    public string? PythonPath { get; set; }
+    public TranskunTranscriber(string? modelFolder = null) => _modelFolder = modelFolder;
 
     public string DisplayName => "Piano – best (Transkun)";
 
     public bool SupportsPolyphony => true;
 
-    /// <summary>Where tools/setup-transkun.ps1 creates the Python environment.</summary>
-    public static string DefaultEnvironmentFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SeeMusicClone", "transkun-env");
-
-    /// <summary>The configured python.exe if it exists, else the default environment's; null when neither exists.</summary>
-    public static string? FindPython(string? configuredPath)
-    {
-        if (!string.IsNullOrWhiteSpace(configuredPath) && File.Exists(configuredPath))
-            return configuredPath;
-
-        var defaultPython = Path.Combine(DefaultEnvironmentFolder, "Scripts", "python.exe");
-        return File.Exists(defaultPython) ? defaultPython : null;
-    }
-
     public MidiSong Transcribe(string filePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
-        var python = FindPython(PythonPath) ?? throw new TranskunNotInstalledException();
+        var audio = MonoAudioLoader.Load(filePath, TranskunModel.SampleRate, cancellationToken);
+        progress?.Report(0.03);
 
-        var workFolder = Path.Combine(Path.GetTempPath(), "SeeMusicClone", "transkun-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(workFolder);
-        try
+        var notes = TranscribeSamples(audio.Samples, progress, cancellationToken);
+        progress?.Report(1.0);
+
+        return new MidiSong
         {
-            var audio = MonoAudioLoader.Load(filePath, ModelSampleRate, cancellationToken);
-            var wavPath = Path.Combine(workFolder, "input.wav");
-            using (var writer = new WaveFileWriter(wavPath, WaveFormat.CreateIeeeFloatWaveFormat(ModelSampleRate, 1)))
-                writer.WriteSamples(audio.Samples, 0, audio.Samples.Length);
-            progress?.Report(0.03);
+            FilePath = filePath,
+            Notes = notes,
+            DurationSeconds = audio.SourceDurationSeconds > 0 ? audio.SourceDurationSeconds : audio.DurationSeconds,
+            SourceType = SongSourceType.Audio
+        };
+    }
 
-            var midiPath = Path.Combine(workFolder, "output.mid");
-            var runner = WriteRunnerScript(workFolder);
-            RunPython(python, runner, wavPath, midiPath, audio.DurationSeconds, progress, cancellationToken);
-
-            var notes = MidiLoader.Load(midiPath).Notes;
-            progress?.Report(1.0);
-
-            return new MidiSong
+    /// <summary>Transcribes 44.1 kHz mono samples into piano notes (pedal events are dropped).</summary>
+    public IReadOnlyList<PianoNote> TranscribeSamples(float[] samples, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var events = TranscribeEvents(samples, progress, cancellationToken);
+        return events
+            .Where(e => e.Pitch > 0)
+            .Select(e => new PianoNote
             {
-                FilePath = filePath,
-                Notes = notes,
-                DurationSeconds = audio.SourceDurationSeconds > 0 ? audio.SourceDurationSeconds : audio.DurationSeconds,
-                SourceType = SongSourceType.Audio
-            };
-        }
-        finally
+                NoteNumber = e.Pitch,
+                StartTimeSeconds = e.Start,
+                DurationSeconds = e.End - e.Start,
+                Velocity = Math.Clamp(e.Velocity, 1, 127)
+            })
+            .ToList();
+    }
+
+    /// <summary>All decoded events including the pedal tracks (negative pitch), in seconds.</summary>
+    public List<TranskunEvent> TranscribeEvents(float[] samples, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        lock (_modelLock)
         {
-            try { Directory.Delete(workFolder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _model ??= new TranskunModel(_modelFolder);
+            return Run(_model, samples, progress, cancellationToken);
         }
     }
 
-    public static IReadOnlyList<string> BuildArguments(string runnerPath, string wavPath, string midiPath) =>
-        // -I: isolated mode, so stray PYTHONPATH settings or the working folder cannot inject modules.
-        new[] { "-I", runnerPath, wavPath, midiPath };
-
-    private static void RunPython(
-        string python,
-        string runner,
-        string wavPath,
-        string midiPath,
-        double audioSeconds,
-        IProgress<double>? progress,
-        CancellationToken cancellationToken)
+    private static List<TranskunEvent> Run(TranskunModel model, float[] samples, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = python,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        foreach (var arg in BuildArguments(runner, wavPath, midiPath))
-            psi.ArgumentList.Add(arg);
+        int frames = TranskunModel.SegmentFrames;
+        int tracks = TranskunModel.TrackCount;
+        int paddedLength = samples.Length + 2 * PadSamples;
+        int segmentCount = (paddedLength + StepSamples - 1) / StepSamples;
 
-        Process process;
-        try
-        {
-            process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start Python for Transkun.");
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            throw new TranskunNotInstalledException(ex);
-        }
+        var frameBuffer = new float[frames * TranskunModel.WindowSize];
+        var score = new float[tracks * frames * frames];
+        var context = new float[tracks * frames * TranskunModel.ContextSize];
 
-        var log = new StringBuilder();
-        bool missingPackages = false;
-        int exitCode;
-        using (process)
+        var forcedStart = Enumerable.Repeat(FirstForcedStart, tracks).ToArray();
+        var eventsByPitch = new Dictionary<int, List<TranskunEvent>>();
+        var pitchOrder = new List<int>();
+
+        for (int segment = 0; segment < segmentCount; segment++)
         {
-            process.OutputDataReceived += (_, e) =>
+            cancellationToken.ThrowIfCancellationRequested();
+            int begin = segment * StepSamples; // in padded coordinates
+
+            FillFrames(samples, begin - PadSamples, frameBuffer);
+            model.RunBackbone(frameBuffer, score, context);
+
+            var intervals = new List<(int Begin, int End)>[tracks];
+            Parallel.For(0, tracks, new ParallelOptions { CancellationToken = cancellationToken }, track =>
             {
-                if (e.Data == null) return;
-                lock (log) log.AppendLine(e.Data);
-                if (e.Data.StartsWith("MISSING", StringComparison.Ordinal)) missingPackages = true;
-            };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.AppendLine(e.Data); };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+                var trackScore = new ReadOnlySpan<float>(score, track * frames * frames, frames * frames);
+                intervals[track] = TranskunDecoder.DecodeTrack(trackScore, frames, forcedStart[track]);
+            });
 
-            var stopwatch = Stopwatch.StartNew();
-            double expected = Math.Max(10, audioSeconds * ExpectedSecondsPerAudioSecond);
-            while (!process.WaitForExit(250))
+            var segmentEvents = ReadOutEvents(model, intervals, context, out var lastEnds);
+            for (int track = 0; track < tracks; track++)
+                forcedStart[track] = Math.Max(lastEnds[track] - StepFrames, 0);
+
+            double beginTime = (double)begin / TranskunModel.SampleRate - (double)PadSamples / TranskunModel.SampleRate;
+            foreach (var e in segmentEvents)
             {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                // Transkun reports no progress of its own; estimate from elapsed time, never reaching 100%.
-                progress?.Report(0.05 + 0.9 * Math.Min(0.97, stopwatch.Elapsed.TotalSeconds / expected));
+                e.Start = Math.Max(e.Start + beginTime, 0);
+                e.End = Math.Max(e.End + beginTime, e.Start);
             }
 
-            process.WaitForExit(); // flush async output
-            exitCode = process.ExitCode; // read before the process object is disposed
+            TranskunDecoder.MergeSegment(eventsByPitch, pitchOrder, segmentEvents);
+            progress?.Report(0.05 + 0.93 * (segment + 1) / segmentCount);
         }
 
-        if (missingPackages || exitCode == 2)
-            throw new TranskunNotInstalledException();
+        return TranskunDecoder.Finish(eventsByPitch, pitchOrder);
+    }
 
-        if (exitCode != 0 || !File.Exists(midiPath))
+    /// <summary>
+    /// Frames of one 16 s segment starting at <paramref name="start"/> (song samples; negative or
+    /// past the end reads silence), as makeFrame does: centred frames, half a window of padding.
+    /// </summary>
+    private static void FillFrames(float[] samples, int start, float[] frames)
+    {
+        int window = TranskunModel.WindowSize;
+        int segmentEnd = start + TranskunModel.SegmentSamples; // samples after this are segment padding
+        for (int f = 0; f < TranskunModel.SegmentFrames; f++)
         {
-            string tail;
-            lock (log)
-                tail = string.Join("\n", log.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(4));
-            throw new InvalidOperationException($"Transkun failed (exit code {exitCode}).\n{tail}");
+            int offset = f * window;
+            int first = start + f * TranskunModel.HopSize - window / 2;
+            for (int i = 0; i < window; i++)
+            {
+                int s = first + i;
+                frames[offset + i] = s >= start && s < segmentEnd && s >= 0 && s < samples.Length ? samples[s] : 0f;
+            }
         }
     }
 
-    private static string WriteRunnerScript(string folder)
+    /// <summary>Velocity and fine timing for every decoded interval (ModelTransformer.transcribeFrames).</summary>
+    private static List<TranskunEvent> ReadOutEvents(TranskunModel model, List<(int Begin, int End)>[] intervals, float[] context, out int[] lastEnds)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(RunnerResource)
-            ?? throw new InvalidOperationException("Transkun runner script is missing from the app.");
-        var path = Path.Combine(folder, "transkun_runner.py");
-        using var file = File.Create(path);
-        stream.CopyTo(file);
-        return path;
-    }
-}
+        int frames = TranskunModel.SegmentFrames;
+        int size = TranskunModel.ContextSize;
+        int tracks = intervals.Length;
+        lastEnds = new int[tracks];
 
-/// <summary>Transkun's Python environment is missing or incomplete.</summary>
-public sealed class TranskunNotInstalledException : Exception
-{
-    public TranskunNotInstalledException(Exception? inner = null)
-        : base("Transkun is not set up. Run tools\\setup-transkun.ps1 once (needs internet), then open the file again.", inner)
+        int count = intervals.Sum(list => list.Count);
+        var features = new float[count * TranskunModel.HeadInputSize];
+        int row = 0;
+        for (int track = 0; track < tracks; track++)
+        {
+            foreach (var (b, e) in intervals[track])
+            {
+                var a = new ReadOnlySpan<float>(context, (track * frames + b) * size, size);
+                var z = new ReadOnlySpan<float>(context, (track * frames + e) * size, size);
+                var dst = new Span<float>(features, row * TranskunModel.HeadInputSize, TranskunModel.HeadInputSize);
+                a.CopyTo(dst);
+                z.CopyTo(dst.Slice(size));
+                for (int i = 0; i < size; i++) dst[2 * size + i] = a[i] * z[i];
+                row++;
+            }
+        }
+
+        var (velocityLogits, timing) = model.RunHeads(features, count);
+
+        var events = new List<TranskunEvent>(count);
+        int n = 0;
+        for (int track = 0; track < tracks; track++)
+        {
+            double lastEnd = 0;
+            int lastP = 0;
+            foreach (var (b, e) in intervals[track])
+            {
+                int velocity = ArgMax(new ReadOnlySpan<float>(velocityLogits, n * TranskunModel.VelocityClasses, TranskunModel.VelocityClasses));
+                double start = (b + TranskunDecoder.TimingShift(timing[n * 4])) * FrameSeconds;
+                double end = (e + TranskunDecoder.TimingShift(timing[n * 4 + 1])) * FrameSeconds;
+                bool hasOnset = b > 0 || timing[n * 4 + 2] > 0;
+                bool hasOffset = e < LastFrameIndex || timing[n * 4 + 3] > 0;
+
+                start = Math.Max(start, lastEnd);
+                end = Math.Max(end, start + 1e-8);
+                lastEnd = end;
+
+                events.Add(new TranskunEvent
+                {
+                    Start = start,
+                    End = end,
+                    Pitch = TranskunModel.TrackPitches[track],
+                    Velocity = velocity,
+                    HasOnset = hasOnset,
+                    HasOffset = hasOffset
+                });
+
+                if (hasOffset) lastP = e;
+                n++;
+            }
+
+            lastEnds[track] = lastP;
+        }
+
+        return events.OrderBy(x => x.Start).ThenBy(x => x.End).ThenBy(x => x.Pitch).ToList();
+    }
+
+    private static int ArgMax(ReadOnlySpan<float> values)
     {
+        int best = 0;
+        for (int i = 1; i < values.Length; i++)
+            if (values[i] > values[best]) best = i;
+        return best;
+    }
+
+    public void Dispose()
+    {
+        lock (_modelLock)
+        {
+            _model?.Dispose();
+            _model = null;
+        }
     }
 }

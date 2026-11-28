@@ -31,8 +31,14 @@ public static class MidiWriter
         string filePath,
         double beatsPerMinute = DefaultBeatsPerMinute)
     {
-        ArgumentNullException.ThrowIfNull(notes);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        Build(notes, beatsPerMinute).Write(filePath, overwriteFile: true);
+    }
+
+    /// <summary>The notes as an in-memory MIDI file (used for playback and for writing).</summary>
+    public static MidiFile Build(IReadOnlyList<PianoNote> notes, double beatsPerMinute = DefaultBeatsPerMinute)
+    {
+        ArgumentNullException.ThrowIfNull(notes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(beatsPerMinute);
 
         var tempoMap = TempoMap.Create(
@@ -53,7 +59,7 @@ public static class MidiWriter
 
         var midiFile = new MidiFile(chunks.Length > 0 ? chunks : new[] { new TrackChunk() });
         midiFile.ReplaceTempoMap(tempoMap);
-        midiFile.Write(filePath, overwriteFile: true);
+        return midiFile;
     }
 
     private static List<Note> ToMidiNotes(IEnumerable<PianoNote> notes, TempoMap tempoMap)

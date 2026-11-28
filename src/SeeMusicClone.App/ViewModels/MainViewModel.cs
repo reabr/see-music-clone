@@ -37,7 +37,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly AudioFileTranscriber _melodyTranscriber = new();
     private readonly TranskunTranscriber _transkunTranscriber = new();
-    private string? _transkunPythonPath;
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
@@ -63,6 +62,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(DurationDisplay));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
                 OnPropertyChanged(nameof(CanShowSourceVideo));
+                OnPropertyChanged(nameof(CanPlayPianoSound));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -77,7 +77,31 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string CurrentTimeDisplay => FormatTime(CurrentTime);
     public string DurationDisplay => FormatTime(Song?.DurationSeconds ?? 0);
     public double VisualTime => CurrentTime + AudioOffsetSeconds;
-    public bool CanChangePlaybackSpeed => !IsAnalyzingAudio && Song?.SourceType != SongSourceType.Audio;
+    // A recording cannot change speed; its notes played as piano can.
+    public bool CanChangePlaybackSpeed => !IsAnalyzingAudio && !IsPlayingRecording;
+
+    /// <summary>True when the loaded song is heard as its original recording.</summary>
+    private bool IsPlayingRecording => Song?.SourceType == SongSourceType.Audio && !PlayPianoSound;
+
+    private bool _playPianoSound;
+    /// <summary>
+    /// For songs transcribed from audio or video: hear the detected notes played on piano instead
+    /// of the original recording, in the app and in exported videos.
+    /// </summary>
+    public bool PlayPianoSound
+    {
+        get => _playPianoSound;
+        set
+        {
+            if (!SetField(ref _playPianoSound, value)) return;
+            OnPropertyChanged(nameof(CanChangePlaybackSpeed));
+            SaveUserSettings();
+            if (Song?.SourceType == SongSourceType.Audio)
+                SwitchPlaybackSource();
+        }
+    }
+
+    public bool CanPlayPianoSound => Song?.SourceType == SongSourceType.Audio;
 
     private double _audioOffsetSeconds = -0.12; // negative = notes fall later, positive = notes fall earlier
     public double AudioOffsetSeconds
@@ -333,7 +357,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         new TranscriptionModeOption(
             TranscriptionMode.PianoTranskun,
             "Piano – best (Transkun)",
-            "Piano-specific model, far more accurate on piano recordings. Needs a one-time setup (tools\\setup-transkun.ps1) and takes about half the song's length to analyze."),
+            "Piano-specific model, far more accurate on piano recordings. Built in, no setup. Takes about half the song's length to analyze."),
         new TranscriptionModeOption(
             TranscriptionMode.Melody,
             "Melody (single note)",
@@ -831,11 +855,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             StatusText = GetIdleStatusText();
         }
-        catch (TranskunNotInstalledException)
-        {
-            OfferTranskunSetup();
-            StatusText = "Transkun is not set up yet.";
-        }
         catch (Exception ex)
         {
             MessageBox.Show($"Could not load file:\n{ex.Message}", "Error",
@@ -953,33 +972,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         return saved;
     }
 
-    /// <summary>Explains the one-time Transkun setup, or lets the user point at an existing python.exe.</summary>
-    private void OfferTranskunSetup()
-    {
-        var answer = MessageBox.Show(
-            "The \"Piano – best (Transkun)\" mode needs a one-time setup (about 1 GB, several minutes, needs Python 3.10-3.12):\n\n" +
-            "    powershell -ExecutionPolicy Bypass -File tools\\setup-transkun.ps1\n\n" +
-            $"It creates {TranskunTranscriber.DefaultEnvironmentFolder}. Then open the file again.\n\n" +
-            "Already have a Python with Transkun installed? Click Yes to locate its python.exe.",
-            "Transkun setup needed",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information);
-        if (answer != MessageBoxResult.Yes)
-            return;
-
-        var dialog = new OpenFileDialog
-        {
-            Filter = "Python (python.exe)|python.exe|Programs (*.exe)|*.exe",
-            Title = "Locate python.exe of the Transkun environment"
-        };
-        if (dialog.ShowDialog() == true)
-        {
-            _transkunPythonPath = dialog.FileName;
-            SaveUserSettings();
-            StatusText = "Transkun Python set. Open the file again.";
-        }
-    }
-
     private static string? LocateAudiveris()
     {
         var answer = MessageBox.Show(
@@ -1008,15 +1000,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _playback.Stop();
         _uiTimer.Stop();
         IsPlaying = false;
-        _playback.Load(song.FilePath);
         Song = song;
+        LoadPlayback();
 
         // The old temp file is no longer open once playback has loaded the new song.
         if (_tempSongFilePath != tempSongFilePath)
             MediaAudioExtractor.DeleteExtractedAudio(_tempSongFilePath);
         _tempSongFilePath = tempSongFilePath;
 
-        if (song.SourceType == SongSourceType.Audio)
+        if (IsPlayingRecording)
             PlaybackSpeed = 1.0;
         else
             _playback.Speed = PlaybackSpeed;
@@ -1027,6 +1019,31 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _scoreTracker.Reset(song.Notes);
         RaiseScoreChanged();
         VideoTitle = Path.GetFileNameWithoutExtension(song.FileName);
+    }
+
+    /// <summary>Loads the song's sound: its file, or its notes as piano when "Piano sound" is on.</summary>
+    private void LoadPlayback()
+    {
+        if (Song == null) return;
+        if (Song.SourceType == SongSourceType.Audio && PlayPianoSound)
+            _playback.LoadNotes(Song.Notes);
+        else
+            _playback.Load(Song.FilePath);
+    }
+
+    /// <summary>Swaps recording and piano sound mid-song, keeping the position and play state.</summary>
+    private void SwitchPlaybackSource()
+    {
+        bool wasPlaying = IsPlaying;
+        double position = CurrentTime;
+        _playback.Stop();
+        LoadPlayback();
+        if (IsPlayingRecording)
+            PlaybackSpeed = 1.0;
+        _playback.Speed = PlaybackSpeed;
+        _playback.CurrentTimeSeconds = position;
+        if (wasPlaying)
+            _playback.Play();
     }
 
     private void TogglePlayPause()
@@ -1056,7 +1073,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _uiTimer.Stop();
         IsPlaying = false;
         SetCurrentTime(0);
-        if (Song != null) _playback.Load(Song.FilePath);
+        LoadPlayback();
         _playback.Speed = PlaybackSpeed;
         _scoreTracker.Reset(Notes);
         RaiseScoreChanged();
@@ -1173,6 +1190,17 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         if (Song is not { Notes.Count: > 0 } songToExport) return;
 
+        if (songToExport.SourceType == SongSourceType.Audio && PlayPianoSound && !HasSoundFont)
+        {
+            var answer = MessageBox.Show(
+                "To export with piano sound, choose a piano SoundFont (.sf2) with the \"Piano Sound\" button first.\n\n" +
+                "Click OK to export now with the original recording instead.",
+                "Piano sound needs a SoundFont",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Information);
+            if (answer != MessageBoxResult.OK) return;
+        }
+
         var dialog = new SaveFileDialog
         {
             Filter = "MP4 video (*.mp4)|*.mp4|All files (*.*)|*.*",
@@ -1207,7 +1235,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             BackgroundImagePath = BackgroundImagePath,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
-            AudioPath = songToExport.SourceType == SongSourceType.Audio ? songToExport.FilePath : null,
+            // With "Piano sound" they get the notes synthesized instead (needs a SoundFont).
+            AudioPath = songToExport.SourceType == SongSourceType.Audio && !(PlayPianoSound && HasSoundFont)
+                ? songToExport.FilePath
+                : null,
             // MIDI songs get a synthesized soundtrack when a SoundFont is chosen.
             SoundFontPath = HasSoundFont ? SoundFontPath : null,
             OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
@@ -1301,10 +1332,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return _melodyTranscriber;
 
         if (SelectedTranscriptionMode.Mode == TranscriptionMode.PianoTranskun)
-        {
-            _transkunTranscriber.PythonPath = _transkunPythonPath;
             return _transkunTranscriber;
-        }
 
         var piano = _pianoTranscriber ??= new BasicPitchTranscriber();
         piano.Options = piano.Options with
@@ -1326,6 +1354,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.CaptureStopped -= OnAudioCaptureStopped;
         _audioNoteDetector.Dispose();
         _pianoTranscriber?.Dispose();
+        _transkunTranscriber.Dispose();
         _playback.Dispose();
         MediaAudioExtractor.DeleteExtractedAudio(_tempSongFilePath);
         _tempSongFilePath = null;
@@ -1482,8 +1511,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (!string.IsNullOrWhiteSpace(settings?.AudiverisPath))
                 _audiverisPath = settings.AudiverisPath;
 
-            if (!string.IsNullOrWhiteSpace(settings?.TranskunPythonPath))
-                _transkunPythonPath = settings.TranskunPythonPath;
+            if (settings?.PlayPianoSound is { } savedPlayPianoSound)
+                _playPianoSound = savedPlayPianoSound;
 
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
@@ -1540,8 +1569,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportQuality = SelectedExportQuality.DisplayName,
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
+                PlayPianoSound = PlayPianoSound,
                 AudiverisPath = _audiverisPath,
-                TranskunPythonPath = _transkunPythonPath,
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
                 BackgroundImagePath = BackgroundImagePath,
@@ -1620,9 +1649,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         public bool? ShowSourceVideo { get; set; }
 
-        public string? AudiverisPath { get; set; }
+        public bool? PlayPianoSound { get; set; }
 
-        public string? TranskunPythonPath { get; set; }
+        public string? AudiverisPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
 

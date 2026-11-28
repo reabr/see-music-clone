@@ -265,6 +265,13 @@
                                        HorizontalAlignment="Center"
                                        FontFamily="Consolas"/>
                         </Border>
+                        <CheckBox Content="Piano sound"
+                                  IsChecked="{Binding PlayPianoSound}"
+                                  IsEnabled="{Binding CanPlayPianoSound}"
+                                  Foreground="{StaticResource TextBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="12,0,0,0"
+                                  ToolTip="For songs opened from audio or video: hear the detected notes played on piano instead of the original recording. Exported videos use it too when a Piano Sound (.sf2) is chosen."/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">

@@ -32,8 +32,9 @@ public sealed class BatchRenderOptions
     public string? AudioPath { get; set; }
 
     /// <summary>
-    /// SoundFont (.sf2) used to synthesize a soundtrack for MIDI songs. Null or missing keeps
-    /// MIDI videos silent. Ignored when <see cref="AudioPath"/> is set.
+    /// SoundFont (.sf2) used to synthesize a soundtrack from the notes: for MIDI songs, and for
+    /// transcribed songs when <see cref="AudioPath"/> is left empty ("Piano sound"). Null or
+    /// missing keeps such videos silent. Ignored when <see cref="AudioPath"/> is set.
     /// </summary>
     public string? SoundFontPath { get; set; }
 

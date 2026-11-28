@@ -159,7 +159,8 @@ public sealed class BatchRenderer
                 fileIndex, totalFiles, options, progress, cancellationToken);
         }
 
-        // MIDI songs have no recording: synthesize one with the SoundFont and mux it in.
+        // MIDI songs have no recording, and transcribed songs can ask for piano instead of the
+        // recording: synthesize one with the SoundFont and mux it in.
         progress.Report(new BatchRenderProgress
         {
             FileName = song.FileName,
@@ -167,10 +168,22 @@ public sealed class BatchRenderer
             TotalFiles = totalFiles,
             Stage = "Synthesizing piano audio"
         });
-        var wavPath = Path.Combine(Path.GetTempPath(), "SeeMusicClone", Guid.NewGuid().ToString("N") + ".wav");
+        var tempFolder = Path.Combine(Path.GetTempPath(), "SeeMusicClone");
+        Directory.CreateDirectory(tempFolder);
+        var wavPath = Path.Combine(tempFolder, Guid.NewGuid().ToString("N") + ".wav");
+        string? notesMidiPath = null;
         try
         {
-            _midiAudioRenderer.RenderToWav(song.FilePath, options.SoundFontPath!, wavPath, cancellationToken);
+            var midiPath = song.FilePath;
+            if (!IsMidiFile(song))
+            {
+                // No MIDI file behind the song (e.g. transcribed audio): write its notes to one.
+                notesMidiPath = Path.Combine(tempFolder, Guid.NewGuid().ToString("N") + ".mid");
+                MidiWriter.Write(song, notesMidiPath);
+                midiPath = notesMidiPath;
+            }
+
+            _midiAudioRenderer.RenderToWav(midiPath, options.SoundFontPath!, wavPath, cancellationToken);
             return await RenderVideoAsync(
                 song, outputPath, wavPath, extraSeconds: MidiAudioRenderer.ReleaseTailSeconds,
                 fileIndex, totalFiles, options, progress, cancellationToken);
@@ -178,13 +191,25 @@ public sealed class BatchRenderer
         finally
         {
             try { File.Delete(wavPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (notesMidiPath != null)
+                try { File.Delete(notesMidiPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
-    private static bool ShouldSynthesizeAudio(MidiSong song, BatchRenderOptions options) =>
-        song.SourceType == SongSourceType.Midi &&
+    /// <summary>
+    /// Synthesize when a SoundFont is chosen and no recording was given: MIDI songs, and
+    /// transcribed songs exported with "Piano sound" (the caller leaves AudioPath empty).
+    /// </summary>
+    public static bool ShouldSynthesizeAudio(MidiSong song, BatchRenderOptions options) =>
         !string.IsNullOrWhiteSpace(options.SoundFontPath) &&
-        File.Exists(song.FilePath);
+        File.Exists(options.SoundFontPath) &&
+        (IsMidiFile(song) || song.Notes.Count > 0);
+
+    private static bool IsMidiFile(MidiSong song) =>
+        song.SourceType == SongSourceType.Midi &&
+        File.Exists(song.FilePath) &&
+        (song.FilePath.EndsWith(".mid", StringComparison.OrdinalIgnoreCase) ||
+         song.FilePath.EndsWith(".midi", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The note speed setting is tuned for 1080p. Scale it with the frame so a 4K or 720p video
