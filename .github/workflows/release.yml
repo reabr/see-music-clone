@@ -60,11 +60,32 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.zip"
 
+      # Same app as one .exe. The models are packed inside and unpacked to
+      # %TEMP%\.net\SeeMusicClone.App on first start (AppContext.BaseDirectory points there).
+      - name: Publish single exe
+        run: >
+          dotnet publish src/SeeMusicClone.App/SeeMusicClone.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -p:Version=${{ steps.version.outputs.version }}
+          --output publish-single
+
+      - name: Name exe
+        shell: pwsh
+        run: Move-Item publish-single/SeeMusicClone.App.exe "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.exe"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: SeeMusicClone-${{ steps.version.outputs.version }}-win-x64
-          path: SeeMusicClone-*.zip
+          path: |
+            SeeMusicClone-*.zip
+            SeeMusicClone-*.exe
 
       - name: Create GitHub Release
         if: github.ref_type == 'tag'
@@ -72,6 +93,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create ${{ github.ref_name }}
+          "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.exe"
           "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.zip"
           --title "See Music Clone ${{ steps.version.outputs.version }}"
           --generate-notes
