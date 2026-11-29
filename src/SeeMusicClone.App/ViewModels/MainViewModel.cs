@@ -348,6 +348,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public string OpenFileText => IsAnalyzingAudio ? "Cancel Analysis" : "Open File";
 
+    private double? _taskProgress;
+    /// <summary>Fraction done (0-1) of the running analysis or export; null hides the progress bar.</summary>
+    public double? TaskProgress
+    {
+        get => _taskProgress;
+        private set
+        {
+            if (SetField(ref _taskProgress, value))
+            {
+                OnPropertyChanged(nameof(TaskProgressValue));
+                OnPropertyChanged(nameof(IsTaskProgressVisible));
+            }
+        }
+    }
+
+    public double TaskProgressValue => TaskProgress ?? 0;
+
+    public bool IsTaskProgressVisible => TaskProgress.HasValue;
+
     public IReadOnlyList<TranscriptionModeOption> TranscriptionModes { get; } = new[]
     {
         new TranscriptionModeOption(
@@ -835,8 +854,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             MidiSong song;
             try
             {
+                var fileName = Path.GetFileName(dialog.FileName);
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var timeLeft = new TimeLeftEstimator();
+                TaskProgress = 0;
                 var progress = new Progress<double>(value =>
-                    StatusText = $"Analyzing {Path.GetFileName(dialog.FileName)}: {value:P0}");
+                {
+                    if (cancellation.IsCancellationRequested)
+                        return;
+
+                    TaskProgress = value;
+                    var secondsLeft = timeLeft.Report(value, stopwatch.Elapsed.TotalSeconds);
+                    StatusText = $"Analyzing {fileName}: {value:P0}{FormatTimeLeft(secondsLeft)}";
+                });
                 var transcriber = GetTranscriptionEngine();
                 song = await Task.Run(() =>
                     transcriber.Transcribe(audioPath, progress, cancellation.Token));
@@ -865,6 +895,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             _audioTranscriptionCts = null;
             IsAnalyzingAudio = false;
+            TaskProgress = null;
         }
     }
 
@@ -1251,6 +1282,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (_exportCts?.IsCancellationRequested == true)
                 return;
 
+            TaskProgress = p.FractionComplete;
             StatusText = p.ErrorMessage != null
                 ? $"Export failed: {p.ErrorMessage}"
                 : p.Stage != null
@@ -1281,6 +1313,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             _exportCts = null;
             IsExporting = false;
+            TaskProgress = null;
         }
     }
 

@@ -32,7 +32,6 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
     public MidiSong Transcribe(string filePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         var audio = MonoAudioLoader.Load(filePath, TranskunModel.SampleRate, cancellationToken);
-        progress?.Report(0.03);
 
         var notes = TranscribeSamples(audio.Samples, progress, cancellationToken);
         progress?.Report(1.0);
@@ -68,6 +67,9 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
         lock (_modelLock)
         {
             _model ??= new TranskunModel(_modelFolder);
+            // First report only once the model is loaded, so time-left estimates measure the
+            // steady per-segment work and not the one-off load.
+            progress?.Report(0.05);
             return Run(_model, samples, progress, cancellationToken);
         }
     }
