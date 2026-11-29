@@ -1,0 +1,77 @@
+name: Release
+
+# Push a version tag (git tag v1.2.0 && git push origin v1.2.0) to build a
+# self-contained Windows zip and publish it as a GitHub Release.
+# Run it by hand from the Actions tab to get the zip as a build artifact only.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish win-x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Work out version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          } else {
+            $version = "0.0.0-dev.$env:GITHUB_RUN_NUMBER"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test see-music-clone.sln --configuration Release
+
+      - name: Publish
+        run: >
+          dotnet publish src/SeeMusicClone.App/SeeMusicClone.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:Version=${{ steps.version.outputs.version }}
+          --output publish
+
+      - name: Check models are included
+        shell: pwsh
+        run: |
+          foreach ($f in 'SeeMusicClone.App.exe', 'Models/transkun_backbone.onnx', 'Models/transkun_heads.onnx') {
+            if (-not (Test-Path "publish/$f")) { throw "Missing $f in publish output" }
+          }
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeeMusicClone-${{ steps.version.outputs.version }}-win-x64
+          path: SeeMusicClone-*.zip
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create ${{ github.ref_name }}
+          "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.zip"
+          --title "See Music Clone ${{ steps.version.outputs.version }}"
+          --generate-notes
