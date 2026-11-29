@@ -135,6 +135,125 @@
             <Setter Property="Padding" Value="8,4"/>
             <Setter Property="MinWidth" Value="64"/>
         </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource SectionLabel}">
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+
+        <!-- One labelled setting: label, control, value -->
+        <Style x:Key="Field" TargetType="StackPanel">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,4,24,4"/>
+        </Style>
+
+        <Style x:Key="Divider" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{StaticResource BorderBrush2}"/>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="ToggleButton">
+            <Setter Property="Background" Value="#1E1B20"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{StaticResource ControlHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Settings tabs: underline tabs over a flat panel -->
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    BorderBrush="{StaticResource BorderBrush2}"
+                                    BorderThickness="0,0,0,1">
+                                <TabPanel IsItemsHost="True" Background="Transparent"/>
+                            </Border>
+                            <ContentPresenter ContentSource="SelectedContent" Margin="0,8,0,0"/>
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Root"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="14,7"
+                                Margin="0,0,4,-1">
+                            <ContentPresenter ContentSource="Header"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <DockPanel LastChildFill="True" Background="{StaticResource WindowBrush}">
@@ -143,396 +262,370 @@
                 Background="{StaticResource SurfaceBrush}"
                 BorderBrush="{StaticResource BorderBrush2}"
                 BorderThickness="0,0,0,1">
-            <Grid Margin="18,14">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
+            <StackPanel Margin="18,12,18,10">
 
-                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
-                    <Border Width="10"
-                            Height="28"
-                            CornerRadius="5"
-                            Background="{StaticResource AccentBrush}"
-                            Margin="0,0,10,0"/>
-                    <StackPanel>
-                        <TextBlock Text="See Music Clone"
-                                   FontSize="18"
-                                   FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding Song.FileName, FallbackValue=No file loaded, TargetNullValue=No file loaded}"
-                                   Style="{StaticResource MutedText}"
-                                   Margin="0,2,0,0"/>
+                <!-- Header: app + file on the left, file actions on the right -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+                        <Border Width="6"
+                                Height="32"
+                                CornerRadius="3"
+                                Background="{StaticResource AccentBrush}"
+                                Margin="0,0,12,0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="See Music Clone"
+                                       FontSize="17"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Song.FileName, FallbackValue=No file loaded, TargetNullValue=No file loaded}"
+                                       Style="{StaticResource MutedText}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Song.FileName}"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
 
-                <WrapPanel Grid.Row="0"
-                           Grid.Column="1"
-                           Orientation="Horizontal"
-                           HorizontalAlignment="Right"
-                           VerticalAlignment="Center">
-                    <Button Content="{Binding OpenFileText}"
-                            Command="{Binding OpenFileCommand}"
-                            Margin="0,4,8,4"/>
-                    <ComboBox ItemsSource="{Binding TranscriptionModes}"
-                              SelectedItem="{Binding SelectedTranscriptionMode}"
-                              DisplayMemberPath="DisplayName"
-                              IsEnabled="{Binding CanSelectTranscriptionMode}"
-                              Width="160"
-                              ToolTip="{Binding TranscriptionModeDescription}"
-                              Margin="0,4,8,4"/>
-                    <ComboBox ItemsSource="{Binding AudioInputDevices}"
-                              SelectedItem="{Binding SelectedAudioInputDevice}"
-                              DisplayMemberPath="Name"
-                              IsEnabled="{Binding CanSelectAudioInputDevice}"
-                              Width="180"
-                              ToolTip="Microphone input"
-                              Margin="0,4,8,4"/>
-                    <Button Content="Refresh Mic"
-                            Command="{Binding RefreshAudioDevicesCommand}"
-                            Style="{StaticResource QuietButton}"
-                            ToolTip="Refresh microphone inputs"
-                            Padding="10,8"
-                            Margin="0,4,8,4"/>
-                    <Button Content="{Binding ListenButtonText}"
-                            Command="{Binding ToggleAudioDetectionCommand}"
-                            Style="{StaticResource QuietButton}"
-                            Margin="0,4,8,4"/>
-                    <Button Content="Save MIDI"
-                            Command="{Binding SaveMidiCommand}"
-                            Style="{StaticResource QuietButton}"
-                            ToolTip="Write the loaded or transcribed notes to a .mid file"
-                            Margin="0,4,8,4"/>
-                    <TextBox Text="{Binding VideoTitle, UpdateSourceTrigger=PropertyChanged}"
-                             Width="160"
-                             VerticalContentAlignment="Center"
-                             ToolTip="Title card text (e.g. song name) shown for a few seconds before the notes start. Leave empty for no title card."
-                             Margin="0,4,8,4"/>
-                    <Button Content="{Binding ExportButtonText}"
-                            Command="{Binding ExportCurrentCommand}"
-                            Style="{StaticResource QuietButton}"
-                            Margin="0,4,8,4"/>
-                    <Button Content="Batch Render"
-                            Command="{Binding OpenBatchRenderCommand}"
-                            Style="{StaticResource QuietButton}"
-                            Margin="0,4,0,4"/>
-                </WrapPanel>
-
-                <WrapPanel Grid.Row="1"
-                           Grid.ColumnSpan="2"
-                           Margin="0,16,0,0"
-                           VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
-                        <Button Content="{Binding PlayPauseText}"
-                                Command="{Binding PlayPauseCommand}"
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="Mode" Style="{StaticResource SectionLabel}" Margin="0,4,8,4"/>
+                        <ComboBox ItemsSource="{Binding TranscriptionModes}"
+                                  SelectedItem="{Binding SelectedTranscriptionMode}"
+                                  DisplayMemberPath="DisplayName"
+                                  IsEnabled="{Binding CanSelectTranscriptionMode}"
+                                  Width="190"
+                                  ToolTip="{Binding TranscriptionModeDescription}"
+                                  Margin="0,4,8,4"/>
+                        <Button Content="{Binding OpenFileText}"
+                                Command="{Binding OpenFileCommand}"
+                                ToolTip="Open MIDI, audio, video or sheet music (Ctrl+O). Audio and video use the mode on the left."
+                                Margin="0,4,16,4"/>
+                        <Border Style="{StaticResource Divider}" Margin="0,4,16,4"/>
+                        <Button Content="Save MIDI"
+                                Command="{Binding SaveMidiCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="Write the loaded or transcribed notes to a .mid file (Ctrl+S)"
+                                Margin="0,4,8,4"/>
+                        <Button Content="Batch Render"
+                                Command="{Binding OpenBatchRenderCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="Render a whole folder of MIDI files to videos"
+                                Margin="0,4,8,4"/>
+                        <Button Content="{Binding ExportButtonText}"
+                                Command="{Binding ExportCurrentCommand}"
                                 Style="{StaticResource PrimaryButton}"
-                                Margin="0,0,8,0"/>
-                        <Button Content="Stop"
-                                Command="{Binding StopCommand}"
-                                Style="{StaticResource QuietButton}"/>
-                    </StackPanel>
+                                ToolTip="Export the falling notes as an MP4 video (Ctrl+E). Settings are in the Export tab."
+                                Margin="0,4,0,4"/>
+                    </WrapPanel>
+                </Grid>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,8" VerticalAlignment="Center">
-                        <TextBlock Text="Note Speed"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="76"/>
-                        <Slider x:Name="NoteSpeedSlider"
-                                Minimum="80"
-                                Maximum="600"
-                                Width="160"
-                                Value="{Binding NoteSpeed}"
-                                Margin="0,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding NoteSpeed, StringFormat={}{0:0} px/s}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                <!-- Playback row -->
+                <Border Background="{StaticResource SurfaceAltBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,4"
+                        Margin="0,12,0,0">
+                    <DockPanel LastChildFill="False">
+                        <ToggleButton x:Name="SettingsToggle"
+                                      DockPanel.Dock="Right"
+                                      VerticalAlignment="Top"
+                                      IsChecked="True"
+                                      Content="Settings"
+                                      ToolTip="Show or hide the settings tabs"
+                                      Margin="8,4,0,4"/>
+                        <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <Button Content="{Binding PlayPauseText}"
+                                    Command="{Binding PlayPauseCommand}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    ToolTip="Play / pause (Space)"
+                                    Margin="0,4,8,4"/>
+                            <Button Content="Stop"
+                                    Command="{Binding StopCommand}"
+                                    Style="{StaticResource QuietButton}"
+                                    ToolTip="Stop and keep the position (Esc)"
+                                    Margin="0,4,16,4"/>
+                            <Border Style="{StaticResource Divider}" Margin="0,4,16,4"/>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,18,8" VerticalAlignment="Center">
-                        <TextBlock Text="Playback"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="62"/>
-                        <Slider Minimum="0.25"
-                                Maximum="2.0"
-                                Width="135"
-                                Value="{Binding PlaybackSpeed}"
-                                IsEnabled="{Binding CanChangePlaybackSpeed}"
-                                Margin="0,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding PlaybackSpeed, StringFormat={}{0:0.00}x}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <CheckBox Content="Piano sound"
-                                  IsChecked="{Binding PlayPianoSound}"
-                                  IsEnabled="{Binding CanPlayPianoSound}"
-                                  Foreground="{StaticResource TextBrush}"
-                                  VerticalAlignment="Center"
-                                  Margin="12,0,0,0"
-                                  ToolTip="For songs opened from audio or video: hear the detected notes played on piano instead of the original recording. Exported videos use it too when a Piano Sound (.sf2) is chosen."/>
-                    </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Note speed" Style="{StaticResource FieldLabel}"/>
+                                <Slider x:Name="NoteSpeedSlider" Minimum="80" Maximum="600" Width="120"
+                                        Value="{Binding NoteSpeed}" Margin="0,0,8,0"/>
+                                <Border Style="{StaticResource ValueBadge}">
+                                    <TextBlock Text="{Binding NoteSpeed, StringFormat={}{0:0} px/s}"
+                                               HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Audio Sync"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="70"/>
-                        <Slider Minimum="-1.0"
-                                Maximum="1.0"
-                                Width="150"
-                                Value="{Binding AudioOffsetSeconds}"
-                                Margin="0,0,8,0"
-                                ToolTip="Negative delays the visuals; positive advances the visuals."/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding AudioOffsetSeconds, StringFormat={}{0:0.00}s}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Speed" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="0.25" Maximum="2.0" Width="110"
+                                        Value="{Binding PlaybackSpeed}"
+                                        IsEnabled="{Binding CanChangePlaybackSpeed}"
+                                        ToolTip="Playback speed. A recording plays at 1.00x; turn on Piano sound to change it."
+                                        Margin="0,0,8,0"/>
+                                <Border Style="{StaticResource ValueBadge}">
+                                    <TextBlock Text="{Binding PlaybackSpeed, StringFormat={}{0:0.00}x}"
+                                               HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Colors"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="48"/>
-                        <Button Content="{Binding LeftHandColorHex}"
-                                Command="{Binding PickLeftHandColorCommand}"
-                                Background="{Binding LeftHandColorBrush}"
-                                Foreground="#071018"
-                                Padding="10,8"
-                                MinWidth="88"
-                                ToolTip="Left hand note color"
-                                Margin="0,0,8,0"/>
-                        <Button Content="{Binding RightHandColorHex}"
-                                Command="{Binding PickRightHandColorCommand}"
-                                Background="{Binding RightHandColorBrush}"
-                                Foreground="#071018"
-                                Padding="10,8"
-                                MinWidth="88"
-                                ToolTip="Right hand note color"/>
-                        <CheckBox Content="Note labels"
-                                  IsChecked="{Binding ShowNoteLabels}"
-                                  Foreground="{StaticResource TextBrush}"
-                                  VerticalAlignment="Center"
-                                  Margin="18,0,0,0"
-                                  ToolTip="Show letter names (C, D, E...) on the keys, live and in exports"/>
-                    </StackPanel>
+                            <CheckBox Content="Piano sound"
+                                      IsChecked="{Binding PlayPianoSound}"
+                                      IsEnabled="{Binding CanPlayPianoSound}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="For songs opened from audio or video: hear the detected notes played on piano instead of the original recording. Exported videos use it too when a SoundFont is chosen in the Export tab."/>
 
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center"
-                                IsEnabled="{Binding CanTuneBasicPitch}"
-                                ToolTip="Basic Pitch (Piano mode) note detection tuning">
-                        <TextBlock Text="Onset Thresh"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="82"/>
-                        <Slider Minimum="0.05"
-                                Maximum="1.0"
-                                Width="80"
-                                Value="{Binding OnsetThreshold}"
-                                Margin="0,0,8,0"
-                                ToolTip="Minimum confidence to start a note. Lower catches soft attacks but adds more false/ghost notes."/>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding OnsetThreshold, StringFormat={}{0:0.00}}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Audio sync" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="-1.0" Maximum="1.0" Width="110"
+                                        Value="{Binding AudioOffsetSeconds}"
+                                        ToolTip="Negative delays the visuals; positive advances the visuals."
+                                        Margin="0,0,8,0"/>
+                                <Border Style="{StaticResource ValueBadge}">
+                                    <TextBlock Text="{Binding AudioOffsetSeconds, StringFormat={}{0:0.00}s}"
+                                               HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="10,0,0,8" VerticalAlignment="Center"
-                                IsEnabled="{Binding CanTuneBasicPitch}"
-                                ToolTip="Basic Pitch (Piano mode) note detection tuning">
-                        <TextBlock Text="Frame Thresh"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="84"/>
-                        <Slider Minimum="0.05"
-                                Maximum="1.0"
-                                Width="80"
-                                Value="{Binding FrameThreshold}"
-                                Margin="0,0,8,0"
-                                ToolTip="Minimum confidence to keep a note sounding. Lower holds decaying tails (and ghost notes) longer."/>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding FrameThreshold, StringFormat={}{0:0.00}}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                <!-- Settings tabs -->
+                <TabControl Margin="0,10,0,0"
+                            Visibility="{Binding IsChecked, ElementName=SettingsToggle, Converter={StaticResource BoolToVisibility}}">
 
-                    <StackPanel Orientation="Horizontal" Margin="10,0,0,8" VerticalAlignment="Center"
-                                IsEnabled="{Binding CanTuneBasicPitch}"
-                                ToolTip="Basic Pitch (Piano mode) note detection tuning">
-                        <TextBlock Text="Min Note Len"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="86"/>
-                        <Slider Minimum="0"
-                                Maximum="400"
-                                Width="90"
-                                Value="{Binding MinimumNoteLengthMs}"
-                                Margin="0,0,8,0"
-                                ToolTip="Notes shorter than this are discarded as noise. Raise to filter short harmonic/ghost notes."/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding MinimumNoteLengthMs, StringFormat={}{0:0} ms}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <CheckBox Content="Clean up"
-                                  IsChecked="{Binding CleanUpPianoNotes}"
-                                  Foreground="{StaticResource TextBrush}"
-                                  VerticalAlignment="Center"
-                                  Margin="12,0,0,0"
-                                  ToolTip="Remove overtone ghost notes (quiet notes an octave or octave + fifth above a louder note). Re-open the file to apply."/>
-                    </StackPanel>
+                    <TabItem Header="Look">
+                        <WrapPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Left hand" Style="{StaticResource FieldLabel}"/>
+                                <Button Command="{Binding PickLeftHandColorCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        Padding="8,6"
+                                        ToolTip="Left hand note color">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="16" Height="16" CornerRadius="4" Background="{Binding LeftHandColorBrush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding LeftHandColorHex}" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Right hand" Style="{StaticResource FieldLabel}"/>
+                                <Button Command="{Binding PickRightHandColorCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        Padding="8,6"
+                                        ToolTip="Right hand note color">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="16" Height="16" CornerRadius="4" Background="{Binding RightHandColorBrush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding RightHandColorHex}" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <CheckBox Content="Note labels"
+                                      IsChecked="{Binding ShowNoteLabels}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Show letter names (C, D, E...) on the keys, live and in exports"/>
+                            <CheckBox Content="Effects"
+                                      IsChecked="{Binding ShowEffects}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Glowing notes, light bursts and sparks where notes hit the keys (live and in exports)"/>
+                            <StackPanel Style="{StaticResource Field}">
+                                <Button Content="{Binding BackgroundButtonText}"
+                                        Command="{Binding ChooseBackgroundCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Picture behind the falling notes, dimmed so notes stay readable. Click again to change or remove."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Watermark" Style="{StaticResource FieldLabel}"/>
+                                <TextBox Text="{Binding WatermarkText, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="170"
+                                         VerticalContentAlignment="Center"
+                                         ToolTip="Watermark text (e.g. your channel name) shown in the top-right corner. Leave empty for none."/>
+                            </StackPanel>
+                        </WrapPanel>
+                    </TabItem>
 
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Pitch Tol"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="62"/>
-                        <Slider Minimum="5"
-                                Maximum="75"
-                                Width="100"
-                                Value="{Binding PitchToleranceCents}"
-                                Margin="0,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding PitchToleranceDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <TextBlock Text="Timing"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="50"
-                                   Margin="4,0,0,0"/>
-                        <Slider Minimum="20"
-                                Maximum="300"
-                                Width="100"
-                                Value="{Binding TimingToleranceMs}"
-                                Margin="0,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding TimingToleranceDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                    <TabItem Header="Export">
+                        <WrapPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Title card" Style="{StaticResource FieldLabel}"/>
+                                <TextBox Text="{Binding VideoTitle, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="200"
+                                         VerticalContentAlignment="Center"
+                                         ToolTip="Title card text (e.g. song name) shown for a few seconds before the notes start. Leave empty for no title card."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Format" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportResolutions}"
+                                          SelectedItem="{Binding SelectedExportResolution}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="180"
+                                          ToolTip="Export video format. Pick Vertical Shorts for YouTube Shorts/TikTok/Reels"
+                                          Margin="0,0,8,0"/>
+                                <ComboBox ItemsSource="{Binding ExportFpsOptions}"
+                                          SelectedItem="{Binding SelectedExportFps}"
+                                          ItemStringFormat="{}{0} fps"
+                                          Width="84"
+                                          ToolTip="Frame rate. 60 fps makes falling notes look much smoother."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Quality" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportQualities}"
+                                          SelectedItem="{Binding SelectedExportQuality}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="150"
+                                          ToolTip="Video quality. Higher quality means bigger files and slower export."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <Button Content="{Binding SoundFontButtonText}"
+                                        Command="{Binding ChooseSoundFontCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="{Binding SoundFontToolTip}"/>
+                            </StackPanel>
+                            <CheckBox Content="Show source video"
+                                      IsChecked="{Binding ShowSourceVideo}"
+                                      IsEnabled="{Binding CanShowSourceVideo}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="For songs opened from a video: show the original video in the top-right corner of the export"/>
+                        </WrapPanel>
+                    </TabItem>
 
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Mic Latency"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="78"/>
-                        <Slider Minimum="0"
-                                Maximum="300"
-                                Width="110"
-                                Value="{Binding AudioInputLatencyMs}"
-                                Margin="0,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}">
-                            <TextBlock Text="{Binding AudioInputLatencyDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
+                    <TabItem Header="Transcription">
+                        <StackPanel>
+                            <TextBlock Text="Fine-tunes the Piano (chords) mode. Re-open the file to apply."
+                                       Style="{StaticResource MutedText}"
+                                       Margin="0,0,0,4"/>
+                            <WrapPanel IsEnabled="{Binding CanTuneBasicPitch}">
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Onset threshold" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="0.05" Maximum="1.0" Width="100"
+                                            Value="{Binding OnsetThreshold}" Margin="0,0,8,0"
+                                            ToolTip="Minimum confidence to start a note. Lower catches soft attacks but adds more false/ghost notes."/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding OnsetThreshold, StringFormat={}{0:0.00}}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Frame threshold" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="0.05" Maximum="1.0" Width="100"
+                                            Value="{Binding FrameThreshold}" Margin="0,0,8,0"
+                                            ToolTip="Minimum confidence to keep a note sounding. Lower holds decaying tails (and ghost notes) longer."/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding FrameThreshold, StringFormat={}{0:0.00}}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Min note length" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="0" Maximum="400" Width="100"
+                                            Value="{Binding MinimumNoteLengthMs}" Margin="0,0,8,0"
+                                            ToolTip="Notes shorter than this are discarded as noise. Raise to filter short harmonic/ghost notes."/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding MinimumNoteLengthMs, StringFormat={}{0:0} ms}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <CheckBox Content="Clean up overtones"
+                                          IsChecked="{Binding CleanUpPianoNotes}"
+                                          Margin="0,4,20,4"
+                                          ToolTip="Remove overtone ghost notes (quiet notes an octave or octave + fifth above a louder note). Re-open the file to apply."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </TabItem>
 
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Detected"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="68"/>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding DetectedNoteDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding DetectedFrequencyDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding DetectedCentsDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding DetectedTuningDisplay}"
-                                       HorizontalAlignment="Center"/>
-                        </Border>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0">
-                            <TextBlock Text="{Binding DetectedConfidenceDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <Border Style="{StaticResource ValueBadge}" Margin="0,0,8,0" MinWidth="116">
-                            <TextBlock Text="{Binding MatchDebugDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                        <TextBlock Text="Input"
-                                   Style="{StaticResource SectionLabel}"
-                                   Margin="4,0,8,0"/>
-                        <ProgressBar Minimum="0"
-             Maximum="1"
-             Value="{Binding InputLevel, Mode=OneWay}"
-             Width="64"
-             Height="9"
-             VerticalAlignment="Center"/>
-                        <TextBlock Text="Score"
-                                   Style="{StaticResource SectionLabel}"
-                                   Margin="12,0,8,0"/>
-                        <Border Style="{StaticResource ValueBadge}" MinWidth="150">
-                            <TextBlock Text="{Binding ScoreDisplay}"
-                                       HorizontalAlignment="Center"
-                                       FontFamily="Consolas"/>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="18,0,0,8" VerticalAlignment="Center">
-                        <TextBlock Text="Export"
-                                   Style="{StaticResource SectionLabel}"
-                                   Width="48"/>
-                        <ComboBox ItemsSource="{Binding ExportResolutions}"
-                                  SelectedItem="{Binding SelectedExportResolution}"
-                                  DisplayMemberPath="DisplayName"
-                                  Width="180"
-                                  ToolTip="Export video format — pick Vertical Shorts for YouTube Shorts/TikTok/Reels"
-                                  Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding ExportFpsOptions}"
-                                  SelectedItem="{Binding SelectedExportFps}"
-                                  ItemStringFormat="{}{0} fps"
-                                  Width="80"
-                                  ToolTip="Frame rate. 60 fps makes falling notes look much smoother."
-                                  Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding ExportQualities}"
-                                  SelectedItem="{Binding SelectedExportQuality}"
-                                  DisplayMemberPath="DisplayName"
-                                  Width="150"
-                                  ToolTip="Video quality. Higher quality means bigger files and slower export."
-                                  Margin="0,0,8,0"/>
-                        <Button Content="{Binding SoundFontButtonText}"
-                                Command="{Binding ChooseSoundFontCommand}"
-                                Style="{StaticResource QuietButton}"
-                                ToolTip="{Binding SoundFontToolTip}"/>
-                        <CheckBox Content="Effects"
-                                  IsChecked="{Binding ShowEffects}"
-                                  Foreground="{StaticResource TextBrush}"
-                                  VerticalAlignment="Center"
-                                  Margin="12,0,0,0"
-                                  ToolTip="Glowing notes, light bursts and sparks where notes hit the keys (live and in exports)"/>
-                        <Button Content="{Binding BackgroundButtonText}"
-                                Command="{Binding ChooseBackgroundCommand}"
-                                Style="{StaticResource QuietButton}"
-                                Margin="12,0,0,0"
-                                ToolTip="Picture behind the falling notes, dimmed so notes stay readable. Click again to change or remove."/>
-                        <TextBox Text="{Binding WatermarkText, UpdateSourceTrigger=PropertyChanged}"
-                                 Width="150"
-                                 Margin="8,0,0,0"
-                                 VerticalContentAlignment="Center"
-                                 ToolTip="Watermark text (e.g. your channel name) shown in the top-right corner of the video. Leave empty for none."/>
-                        <CheckBox Content="Show video"
-                                  IsChecked="{Binding ShowSourceVideo}"
-                                  IsEnabled="{Binding CanShowSourceVideo}"
-                                  Foreground="{StaticResource TextBrush}"
-                                  VerticalAlignment="Center"
-                                  Margin="12,0,0,0"
-                                  ToolTip="For songs opened from a video: show the original video in the top-right corner of the export"/>
-                    </StackPanel>
-                </WrapPanel>
-            </Grid>
+                    <TabItem Header="Practice">
+                        <StackPanel>
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Microphone" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox ItemsSource="{Binding AudioInputDevices}"
+                                              SelectedItem="{Binding SelectedAudioInputDevice}"
+                                              DisplayMemberPath="Name"
+                                              IsEnabled="{Binding CanSelectAudioInputDevice}"
+                                              Width="220"
+                                              ToolTip="Microphone input"
+                                              Margin="0,0,8,0"/>
+                                    <Button Content="Refresh"
+                                            Command="{Binding RefreshAudioDevicesCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Refresh microphone inputs"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="{Binding ListenButtonText}"
+                                            Command="{Binding ToggleAudioDetectionCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Listen to the microphone and score the notes you play"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Pitch tolerance" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="5" Maximum="75" Width="90"
+                                            Value="{Binding PitchToleranceCents}" Margin="0,0,8,0"/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding PitchToleranceDisplay}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Timing" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="20" Maximum="300" Width="90"
+                                            Value="{Binding TimingToleranceMs}" Margin="0,0,8,0"/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding TimingToleranceDisplay}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Mic latency" Style="{StaticResource FieldLabel}"/>
+                                    <Slider Minimum="0" Maximum="300" Width="90"
+                                            Value="{Binding AudioInputLatencyMs}" Margin="0,0,8,0"/>
+                                    <Border Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{Binding AudioInputLatencyDisplay}"
+                                                   HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Detected" Style="{StaticResource FieldLabel}"/>
+                                    <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding DetectedNoteDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                    <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding DetectedFrequencyDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                    <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding DetectedCentsDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                    <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding DetectedTuningDisplay}" HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding DetectedConfidenceDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                    <Border Style="{StaticResource ValueBadge}" MinWidth="116">
+                                        <TextBlock Text="{Binding MatchDebugDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Input" Style="{StaticResource FieldLabel}"/>
+                                    <ProgressBar Minimum="0" Maximum="1"
+                                                 Value="{Binding InputLevel, Mode=OneWay}"
+                                                 Width="80" Height="8"
+                                                 VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Score" Style="{StaticResource FieldLabel}"/>
+                                    <Border Style="{StaticResource ValueBadge}" MinWidth="150">
+                                        <TextBlock Text="{Binding ScoreDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
+                            </WrapPanel>
+                        </StackPanel>
+                    </TabItem>
+                </TabControl>
+            </StackPanel>
         </Border>
 
         <Border DockPanel.Dock="Bottom"

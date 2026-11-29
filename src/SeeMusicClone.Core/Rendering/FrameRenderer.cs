@@ -137,28 +137,11 @@ public sealed class FrameRenderer : IDisposable
                 if (!keyByNote.TryGetValue(note.NoteNumber, out var key)) continue;
 
                 var color = GetNoteColor(note.IsRightHand);
-                double headHeightPx = Math.Min(fullHeightPx, NoteRenderStyle.MaxHeadSeconds * NoteSpeedPixelsPerSecond);
-                double headTopY = noteBottomY - headHeightPx;
-                double visualHeadTopY = Math.Max(headTopY, visualNoteTopY);
 
-                // Long note: thin, dimmer sustain tail above the head, so it doesn't dwarf everything else.
-                if (fullHeightPx > headHeightPx && visualNoteTopY < visualHeadTopY)
-                {
-                    paint.Color = color.WithAlpha((byte)(255 * NoteRenderStyle.TailOpacity));
-                    double tailWidth = Math.Max(1, key.Width * NoteRenderStyle.TailWidthFraction);
-                    double tailX = key.X + (key.Width - tailWidth) / 2;
-                    var tailRect = new SKRect(
-                        (float)tailX,
-                        (float)Math.Max(0, visualNoteTopY),
-                        (float)(tailX + tailWidth),
-                        (float)Math.Min(fallAreaHeight, visualHeadTopY));
-                    if (tailRect.Height > 0)
-                        canvas.DrawRoundRect(tailRect, 2, 2, paint);
-                }
-
+                // Full-length note, same as the live view.
                 var headRect = new SKRect(
                     (float)(key.X + 1),
-                    (float)Math.Max(0, visualHeadTopY),
+                    (float)Math.Max(0, visualNoteTopY),
                     (float)(key.X + key.Width - 1),
                     (float)Math.Min(fallAreaHeight, noteBottomY));
                 if (headRect.Height > 0)

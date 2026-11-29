@@ -1098,16 +1098,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // Stop keeps the current position so Play continues from where it stopped.
     private void StopPlayback()
     {
-        _playback.Stop();
+        if (!IsPlaying) return;
+
+        _playback.Pause();
         _uiTimer.Stop();
         IsPlaying = false;
-        SetCurrentTime(0);
-        LoadPlayback();
-        _playback.Speed = PlaybackSpeed;
-        _scoreTracker.Reset(Notes);
-        RaiseScoreChanged();
+        SetCurrentTime(_playback.CurrentTimeSeconds);
     }
 
     private void TickUi()
@@ -1224,12 +1223,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (songToExport.SourceType == SongSourceType.Audio && PlayPianoSound && !HasSoundFont)
         {
             var answer = MessageBox.Show(
-                "To export with piano sound, choose a piano SoundFont (.sf2) with the \"Piano Sound\" button first.\n\n" +
-                "Click OK to export now with the original recording instead.",
+                "Exporting with piano sound needs a piano SoundFont (.sf2) file.\n\n" +
+                "Yes = choose a SoundFont now and export with piano sound\n" +
+                "No = export with the original recording\n" +
+                "Cancel = don't export",
                 "Piano sound needs a SoundFont",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Information);
-            if (answer != MessageBoxResult.OK) return;
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes)
+            {
+                ChooseSoundFont();
+                if (!HasSoundFont) return;
+            }
         }
 
         var dialog = new SaveFileDialog
@@ -1414,7 +1420,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void SetCurrentTime(double seconds)
     {
-        if (SetField(ref _currentTime, seconds))
+        if (SetField(ref _currentTime, seconds, nameof(CurrentTime)))
         {
             OnPropertyChanged(nameof(CurrentTimeDisplay));
             OnPropertyChanged(nameof(VisualTime));
