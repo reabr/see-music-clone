@@ -1,5 +1,12 @@
 # See Music Clone
 
+[![Build](https://github.com/reabr/see-music-clone/actions/workflows/dotnet-desktop.yml/badge.svg?branch=master)](https://github.com/reabr/see-music-clone/actions/workflows/dotnet-desktop.yml)
+[![Latest release](https://img.shields.io/github/v/release/reabr/see-music-clone)](https://github.com/reabr/see-music-clone/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/reabr/see-music-clone/total)](https://github.com/reabr/see-music-clone/releases)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/reabr/see-music-clone/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/reabr/see-music-clone)](https://github.com/reabr/see-music-clone/commits/master)
+
 A Windows desktop piano-roll visualizer for MIDI, audio, video, and sheet music. Load a
 MIDI file, transcribe a piano recording or video into notes, or read printed sheet music,
 then play it with synchronized falling notes, save the result as a MIDI file, and export
