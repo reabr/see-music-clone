@@ -36,7 +36,7 @@ YouTube-ready MP4 videos with sound.
 ## Requirements
 
 - Windows
-- .NET 8 SDK with the Windows desktop workload
+- .NET 10 SDK with the Windows desktop workload
 - ffmpeg on `PATH` for video export and video import
 
 Optional:
