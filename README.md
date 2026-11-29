@@ -5,6 +5,7 @@
 [![Downloads](https://img.shields.io/github/downloads/reabr/see-music-clone/total)](https://github.com/reabr/see-music-clone/releases)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/reabr/see-music-clone/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/reabr/see-music-clone)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/reabr/see-music-clone)](https://github.com/reabr/see-music-clone/commits/master)
 
 A Windows desktop piano-roll visualizer for MIDI, audio, video, and sheet music. Load a
@@ -277,3 +278,10 @@ If Audiveris is not found, install it or point the app to `Audiveris.exe` when a
 
 If restore fails because a package version is unavailable, update the affected
 package version in the relevant `.csproj` file and restore again.
+
+## License
+
+See Music Clone is released under the [MIT License](LICENSE). The bundled models keep
+their own licences: Basic Pitch (Apache-2.0) and Transkun V2 (MIT, see
+`src/SeeMusicClone.Core/Audio/Transcription/Assets/Transkun/LICENSE`). Audiveris (AGPL)
+is not bundled; the app only runs it if you install it yourself.
