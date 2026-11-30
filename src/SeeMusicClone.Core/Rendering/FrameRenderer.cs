@@ -18,6 +18,9 @@ public sealed class FrameRenderer : IDisposable
     public SKColor RightHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultRightHandColor);
     public bool ShowNoteLabels { get; set; } = true;
 
+    /// <summary>Keys drawn across the frame width. Defaults to all 88; narrow it to zoom in.</summary>
+    public (int Lowest, int Highest) KeyRange { get; set; } = (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote);
+
     /// <summary>Glow, key-hit light bursts and sparks. Off gives the plain classic look.</summary>
     public bool ShowEffects { get; set; } = true;
 
@@ -116,7 +119,7 @@ public sealed class FrameRenderer : IDisposable
         double fallAreaHeight = Height - KeyboardHeight;
         DrawBackground(canvas, (float)fallAreaHeight);
 
-        var keys = PianoLayout.Compute(Width, KeyboardHeight);
+        var keys = PianoLayout.Compute(Width, KeyboardHeight, lowestNote: KeyRange.Lowest, highestNote: KeyRange.Highest);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(notes);
         var activeKeyStates = ActiveNoteCalculator.GetActiveKeyStates(notes, timeSeconds);

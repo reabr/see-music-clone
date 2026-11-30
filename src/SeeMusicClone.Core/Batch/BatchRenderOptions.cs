@@ -26,6 +26,12 @@ public sealed class BatchRenderOptions
     public bool ShowNoteLabels { get; set; } = true;
 
     /// <summary>
+    /// Show only the octaves the song plays (at least two) instead of all 88 keys, so keys and
+    /// notes are wider. Matters most for narrow frames like Shorts.
+    /// </summary>
+    public bool FitKeyboardToNotes { get; set; } = true;
+
+    /// <summary>
     /// Optional audio file muxed into the MP4 as its soundtrack, delayed by the title card so it
     /// stays in sync with the notes. Null keeps the video silent.
     /// </summary>

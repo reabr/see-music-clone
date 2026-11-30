@@ -483,6 +483,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _fitKeyboardToSong = true;
+    /// <summary>Exports show only the octaves the song plays, so keys and notes are wider.</summary>
+    public bool FitKeyboardToSong
+    {
+        get => _fitKeyboardToSong;
+        set
+        {
+            if (SetField(ref _fitKeyboardToSong, value))
+                SaveUserSettings();
+        }
+    }
+
     private string? _backgroundImagePath;
     /// <summary>Picture behind the falling notes (dimmed); null for the dark gradient.</summary>
     public string? BackgroundImagePath
@@ -1182,6 +1194,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             SelectedExportQuality.Preset,
             new Views.BatchLook(
                 ShowEffects,
+                FitKeyboardToSong,
                 BackgroundImagePath,
                 string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
@@ -1268,6 +1281,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
             TitleText = VideoTitle,
             ShowNoteLabels = ShowNoteLabels,
+            FitKeyboardToNotes = FitKeyboardToSong,
             ShowEffects = ShowEffects,
             BackgroundImagePath = BackgroundImagePath,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
@@ -1564,6 +1578,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             if (settings?.ShowEffects is { } savedShowEffects)
                 ShowEffects = savedShowEffects;
+            if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
+                FitKeyboardToSong = savedFitKeyboard;
             if (!string.IsNullOrWhiteSpace(settings?.BackgroundImagePath) && File.Exists(settings.BackgroundImagePath))
                 BackgroundImagePath = settings.BackgroundImagePath;
             if (settings?.WatermarkText != null)
@@ -1612,6 +1628,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 AudiverisPath = _audiverisPath,
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
+                FitKeyboardToSong = FitKeyboardToSong,
                 BackgroundImagePath = BackgroundImagePath,
                 WatermarkText = WatermarkText,
                 OnsetThreshold = OnsetThreshold,
@@ -1695,6 +1712,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowNoteLabels { get; set; }
 
         public bool? ShowEffects { get; set; }
+
+        public bool? FitKeyboardToSong { get; set; }
 
         public string? BackgroundImagePath { get; set; }
 

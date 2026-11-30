@@ -235,6 +235,9 @@ public sealed class BatchRenderer
             LeftHandColor = new SKColor(options.LeftHandColor.R, options.LeftHandColor.G, options.LeftHandColor.B),
             RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B),
             ShowNoteLabels = options.ShowNoteLabels,
+            KeyRange = options.FitKeyboardToNotes
+                ? PianoLayout.GetFittedRange(song.Notes.Select(n => n.NoteNumber))
+                : (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote),
             ShowEffects = options.ShowEffects,
             BackgroundImagePath = options.BackgroundImagePath,
             WatermarkText = options.WatermarkText

@@ -111,6 +111,7 @@ public partial class BatchRenderWindow : Window
             ShowNoteLabels = NoteLabelsCheckBox.IsChecked == true,
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
+            FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
             BackgroundImagePath = _look?.BackgroundImagePath,
             WatermarkText = _look?.WatermarkText,
             LeftHandColor = _look?.LeftHandColor ?? SeeMusicClone.Core.Rendering.NoteColorPalette.DefaultLeftHandColor,
@@ -184,6 +185,7 @@ public partial class BatchRenderWindow : Window
 /// <summary>The main window's video look, carried into batch renders.</summary>
 public sealed record BatchLook(
     bool ShowEffects,
+    bool FitKeyboardToNotes,
     string? BackgroundImagePath,
     string? WatermarkText,
     (byte R, byte G, byte B) LeftHandColor,

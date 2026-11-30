@@ -431,6 +431,10 @@
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
                                       ToolTip="Glowing notes, light bursts and sparks where notes hit the keys (live and in exports)"/>
+                            <CheckBox Content="Fit keys to song"
+                                      IsChecked="{Binding FitKeyboardToSong}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Exported videos show only the octaves the song plays (at least two), so keys and notes are bigger. Best for Shorts."/>
                             <StackPanel Style="{StaticResource Field}">
                                 <Button Content="{Binding BackgroundButtonText}"
                                         Command="{Binding ChooseBackgroundCommand}"
