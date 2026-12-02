@@ -434,7 +434,7 @@
                             <CheckBox Content="Fit keys to song"
                                       IsChecked="{Binding FitKeyboardToSong}"
                                       Margin="0,4,20,4"
-                                      ToolTip="Exported videos show only the octaves the song plays (at least two), so keys and notes are bigger. Best for Shorts."/>
+                                      ToolTip="Exported videos show only the keys the song plays (at least two octaves), so keys and notes are bigger. Best for Shorts."/>
                             <StackPanel Style="{StaticResource Field}">
                                 <Button Content="{Binding BackgroundButtonText}"
                                         Command="{Binding ChooseBackgroundCommand}"

@@ -110,16 +110,33 @@ public sealed class FrameRenderer : IDisposable
         return ToBytes(surface);
     }
 
+    /// <summary>
+    /// KeyboardHeight, but never taller than a real piano key is for its width (about 1:6.5).
+    /// On narrow frames (Shorts) the keys are thin, and a full-height keyboard turns them into
+    /// long sticks and steals room from the falling notes.
+    /// </summary>
+    private double GetKeyboardHeight()
+    {
+        int whiteKeys = 0;
+        for (int n = KeyRange.Lowest; n <= KeyRange.Highest; n++)
+            if (!PianoLayoutHelper.IsBlackKey(n)) whiteKeys++;
+        if (whiteKeys == 0) return KeyboardHeight;
+
+        double proportional = Width / (double)whiteKeys * 6.5;
+        return Math.Min(KeyboardHeight, Math.Max(Height * 0.1, proportional));
+    }
+
     /// <summary>Renders a single frame at the given playback time and returns raw BGRA8888 bytes.</summary>
     public byte[] RenderFrame(IReadOnlyList<PianoNote> notes, double timeSeconds)
     {
         using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
 
-        double fallAreaHeight = Height - KeyboardHeight;
+        double keyboardHeight = GetKeyboardHeight();
+        double fallAreaHeight = Height - keyboardHeight;
         DrawBackground(canvas, (float)fallAreaHeight);
 
-        var keys = PianoLayout.Compute(Width, KeyboardHeight, lowestNote: KeyRange.Lowest, highestNote: KeyRange.Highest);
+        var keys = PianoLayout.Compute(Width, keyboardHeight, lowestNote: KeyRange.Lowest, highestNote: KeyRange.Highest);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(notes);
         var activeKeyStates = ActiveNoteCalculator.GetActiveKeyStates(notes, timeSeconds);

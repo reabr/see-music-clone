@@ -14,17 +14,31 @@ public sealed class PianoLayoutTests
     }
 
     [Fact]
-    public void GetFittedRange_RoundsOutToWholeOctaves()
+    public void GetFittedRange_AddsOneWhiteKeyEachSide()
     {
-        // E3 (52) .. G5 (79) -> C3 (48) .. B5 (83)
-        Assert.Equal((48, 83), PianoLayout.GetFittedRange([52, 60, 79]));
+        // E3 (52) .. G5 (79) -> D3 (50) .. A5 (81)
+        Assert.Equal((50, 81), PianoLayout.GetFittedRange([52, 60, 79]));
+    }
+
+    [Fact]
+    public void GetFittedRange_BlackKeyAtEdge_EndsOnWhiteKeys()
+    {
+        // C#3 (49) .. F#5 (78) -> C3 (48) .. G5 (79)
+        var (low, high) = PianoLayout.GetFittedRange([49, 78]);
+        Assert.Equal((48, 79), (low, high));
+        Assert.False(PianoLayoutHelper.IsBlackKey(low));
+        Assert.False(PianoLayoutHelper.IsBlackKey(high));
     }
 
     [Fact]
     public void GetFittedRange_NarrowMelody_WidensToTwoOctaves()
     {
-        // All in octave 4 (C4..B4) -> one octave added above.
-        Assert.Equal((60, 83), PianoLayout.GetFittedRange([62, 64, 67]));
+        // D4..G4 is a narrow melody -> widened to at least 24 keys, ends on white keys.
+        var (low, high) = PianoLayout.GetFittedRange([62, 64, 67]);
+        Assert.True(high - low + 1 >= 24);
+        Assert.True(low <= 61 && high >= 68);
+        Assert.False(PianoLayoutHelper.IsBlackKey(low));
+        Assert.False(PianoLayoutHelper.IsBlackKey(high));
     }
 
     [Fact]

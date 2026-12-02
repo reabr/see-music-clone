@@ -77,8 +77,9 @@ public static class PianoLayout
     }
 
     /// <summary>
-    /// The smallest whole-octave key range (C to B) that holds every note, at least two octaves
-    /// wide and clamped to the 88 keys. No notes gives the full keyboard.
+    /// The smallest key range that holds every note plus one spare white key on each side,
+    /// at least two octaves wide and clamped to the 88 keys. Both ends are white keys, so no
+    /// half black key sits on the edge. No notes gives the full keyboard.
     /// </summary>
     public static (int Lowest, int Highest) GetFittedRange(IEnumerable<int> noteNumbers)
     {
@@ -93,23 +94,40 @@ public static class PianoLayout
         if (min > max)
             return (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote);
 
-        int low = Math.Max(PianoLayoutHelper.LowestNote, min - min % 12);       // down to C (or A0)
-        int high = Math.Min(PianoLayoutHelper.HighestNote, max - max % 12 + 11); // up to B (or C8)
+        // One white key of breathing room past the outermost notes.
+        int low = PreviousWhiteKey(min);
+        int high = NextWhiteKey(max);
 
-        // Widen by whole octaves, alternating above and below, until two octaves are shown.
+        // Widen one white key at a time, alternating above and below, until two octaves are shown.
         bool addAbove = true;
         while (high - low + 1 < MinimumFittedKeys)
         {
             bool canAbove = high < PianoLayoutHelper.HighestNote;
             bool canBelow = low > PianoLayoutHelper.LowestNote;
+            if (!canAbove && !canBelow) break;
             if (canAbove && (addAbove || !canBelow))
-                high = Math.Min(PianoLayoutHelper.HighestNote, high + 12);
+                high = NextWhiteKey(high);
             else
-                low = Math.Max(PianoLayoutHelper.LowestNote, low - 12);
+                low = PreviousWhiteKey(low);
             addAbove = !addAbove;
         }
 
-        // Both ends land on white keys: C/B, or A0/C8 at the edges.
         return (low, high);
+    }
+
+    // The white key below (or A0), skipping black keys.
+    private static int PreviousWhiteKey(int note)
+    {
+        int n = note - 1;
+        while (n > PianoLayoutHelper.LowestNote && PianoLayoutHelper.IsBlackKey(n)) n--;
+        return Math.Max(PianoLayoutHelper.LowestNote, n);
+    }
+
+    // The white key above (or C8), skipping black keys.
+    private static int NextWhiteKey(int note)
+    {
+        int n = note + 1;
+        while (n < PianoLayoutHelper.HighestNote && PianoLayoutHelper.IsBlackKey(n)) n++;
+        return Math.Min(PianoLayoutHelper.HighestNote, n);
     }
 }
