@@ -15,6 +15,8 @@ public sealed class MidiAudioRenderer
     // Lets sustained notes and reverb ring out after the last MIDI event.
     public const double ReleaseTailSeconds = 2.0;
 
+    public const int MaximumPolyphony = 256;
+
     // Synth output level varies a lot between SoundFonts; normalise the peak to this level.
     private const float TargetPeak = 0.89f; // about -1 dBFS
 
@@ -36,7 +38,10 @@ public sealed class MidiAudioRenderer
             throw new FileNotFoundException($"SoundFont not found: {soundFontPath}", soundFontPath);
 
         var soundFont = GetSoundFont(soundFontPath);
-        var synthesizer = new Synthesizer(soundFont, new SynthesizerSettings(SampleRate));
+        // MeltySynth's default of 64 voices is too few for good piano SoundFonts (stereo, layered
+        // samples use 2-4 voices per note): pedalled passages run out and notes get cut off.
+        var settings = new SynthesizerSettings(SampleRate) { MaximumPolyphony = MaximumPolyphony };
+        var synthesizer = new Synthesizer(soundFont, settings);
         var midiFile = new MeltySynth.MidiFile(midiPath);
         var sequencer = new MidiFileSequencer(synthesizer);
         sequencer.Play(midiFile, false);
