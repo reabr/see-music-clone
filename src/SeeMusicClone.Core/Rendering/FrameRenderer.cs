@@ -1,4 +1,5 @@
 using SkiaSharp;
+using SeeMusicClone.Core.Analysis;
 using SeeMusicClone.Core.Models;
 
 namespace SeeMusicClone.Core.Rendering;
@@ -43,6 +44,15 @@ public sealed class FrameRenderer : IDisposable
             DisposeBackgroundImages();
         }
     }
+
+    /// <summary>Chords to name above the keyboard (current chord big, next one small). Empty draws none.</summary>
+    public IReadOnlyList<ChordSpan> Chords { get; set; } = Array.Empty<ChordSpan>();
+
+    /// <summary>Difficulty shown on the title card and as a badge during the first seconds. Null draws none.</summary>
+    public DifficultyRating? Difficulty { get; set; }
+
+    /// <summary>How long the difficulty badge stays in the corner once the notes start.</summary>
+    public double DifficultyBadgeSeconds { get; set; } = 6.0;
 
     /// <summary>Single-picture shortcut for <see cref="BackgroundImagePaths"/>.</summary>
     public string? BackgroundImagePath
@@ -127,6 +137,9 @@ public sealed class FrameRenderer : IDisposable
         var lineY = baselineY + metrics.Descent + Height * 0.035f;
         var lineHalfWidth = Math.Min(maxWidth, titlePaint.MeasureText(title) + Height * 0.06f) / 2f;
         canvas.DrawLine(Width / 2f - lineHalfWidth, lineY, Width / 2f + lineHalfWidth, lineY, accentPaint);
+
+        if (Difficulty != null)
+            DrawDifficulty(canvas, Difficulty, Width / 2f, lineY + Height * 0.05f, centered: true, alpha: 1f);
 
         DrawWatermark(canvas);
         return ToBytes(surface);
@@ -250,6 +263,17 @@ public sealed class FrameRenderer : IDisposable
 
             if (ShowEffects)
                 DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
+        }
+
+        if (Chords.Count > 0)
+            DrawChordName(canvas, timeSeconds);
+
+        if (Difficulty != null && timeSeconds < DifficultyBadgeSeconds)
+        {
+            // Fade out over the last second.
+            float alpha = (float)Math.Clamp(DifficultyBadgeSeconds - timeSeconds, 0, 1);
+            float margin = Math.Min(Width, Height) * 0.03f;
+            DrawDifficulty(canvas, Difficulty, margin, margin, centered: false, alpha);
         }
 
         DrawWatermark(canvas);
@@ -432,6 +456,143 @@ public sealed class FrameRenderer : IDisposable
         {
             return null;
         }
+    }
+
+    private static readonly SKTypeface BoldTypeface =
+        SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+
+    // Seconds a new chord name takes to fade and grow in.
+    private const double ChordFadeInSeconds = 0.18;
+
+    /// <summary>
+    /// Current chord in a rounded pill at the top centre, with the next chord small and faded
+    /// beside it so learners can see the change coming.
+    /// </summary>
+    private void DrawChordName(SKCanvas canvas, double timeSeconds)
+    {
+        var current = ChordDetector.At(Chords, timeSeconds);
+        if (current == null) return;
+        var next = ChordDetector.Next(Chords, timeSeconds);
+
+        float unit = Math.Min(Width, Height);
+        float top = unit * 0.05f;
+        float textSize = unit * 0.075f;
+
+        float appear = (float)Math.Clamp((timeSeconds - current.StartSeconds) / ChordFadeInSeconds, 0, 1);
+
+        using var textPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = BoldTypeface,
+            TextSize = textSize * (0.85f + 0.15f * appear),
+            TextAlign = SKTextAlign.Center,
+            Color = SKColors.White.WithAlpha((byte)(255 * appear))
+        };
+
+        string mainText = current.Name;
+        float mainWidth = textPaint.MeasureText(mainText);
+        float padX = textSize * 0.45f, padY = textSize * 0.22f;
+        var metrics = textPaint.FontMetrics;
+        float textHeight = metrics.Descent - metrics.Ascent;
+        var pill = new SKRect(
+            Width / 2f - mainWidth / 2 - padX, top,
+            Width / 2f + mainWidth / 2 + padX, top + textHeight + 2 * padY);
+
+        using (var pillPaint = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 200) })
+            canvas.DrawRoundRect(pill, pill.Height / 2, pill.Height / 2, pillPaint);
+        using (var borderPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = Math.Max(2, unit * 0.003f),
+            Color = Blend(LeftHandColor, RightHandColor, 0.5).WithAlpha((byte)(200 * appear))
+        })
+            canvas.DrawRoundRect(pill, pill.Height / 2, pill.Height / 2, borderPaint);
+
+        float baseline = top + padY - metrics.Ascent;
+        canvas.DrawText(mainText, Width / 2f, baseline, textPaint);
+
+        if (next != null && next.StartSeconds - timeSeconds < 4)
+        {
+            using var nextPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Typeface = LabelTypeface,
+                TextSize = textSize * 0.5f,
+                TextAlign = SKTextAlign.Left,
+                Color = SKColors.White.WithAlpha(150)
+            };
+            string nextText = "→ " + next.Name;
+            float nextX = pill.Right + textSize * 0.3f;
+            float nextBaseline = baseline - textSize * 0.08f;
+            var nextMetrics = nextPaint.FontMetrics;
+            float nextPad = nextPaint.TextSize * 0.3f;
+            var nextBox = new SKRect(
+                nextX - nextPad, nextBaseline + nextMetrics.Ascent - nextPad,
+                nextX + nextPaint.MeasureText(nextText) + nextPad, nextBaseline + nextMetrics.Descent + nextPad);
+            using (var boxPaint = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 160) })
+                canvas.DrawRoundRect(nextBox, nextBox.Height / 2, nextBox.Height / 2, boxPaint);
+            canvas.DrawText(nextText, nextX, nextBaseline, nextPaint);
+        }
+    }
+
+    /// <summary>"INTERMEDIATE 6/10" with a 10-segment green-to-red meter and the song's numbers below.</summary>
+    private void DrawDifficulty(SKCanvas canvas, DifficultyRating rating, float x, float y, bool centered, float alpha)
+    {
+        if (alpha <= 0) return;
+        float unit = Math.Min(Width, Height);
+        float textSize = unit * (centered ? 0.038f : 0.03f);
+        byte a = (byte)(255 * alpha);
+
+        using var titlePaint = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = BoldTypeface,
+            TextSize = textSize,
+            Color = SKColors.White.WithAlpha(a)
+        };
+        using var detailPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = LabelTypeface,
+            TextSize = textSize * 0.72f,
+            Color = SKColors.White.WithAlpha((byte)(190 * alpha))
+        };
+
+        string title = $"{rating.Level.ToUpperInvariant()}  {rating.Score}/{DifficultyRating.MaximumScore}";
+        string details = $"{rating.NoteCount} notes · {rating.OctaveSpan:0.#} octaves · {rating.PeakNotesPerSecond:0} notes/s peak";
+
+        float segment = textSize * 0.7f, gap = textSize * 0.15f;
+        float meterWidth = DifficultyRating.MaximumScore * segment + (DifficultyRating.MaximumScore - 1) * gap;
+        float blockWidth = Math.Max(Math.Max(titlePaint.MeasureText(title), meterWidth), detailPaint.MeasureText(details));
+        float left = centered ? x - blockWidth / 2 : x;
+        float pad = textSize * 0.5f;
+
+        float titleBaseline = y + pad - titlePaint.FontMetrics.Ascent;
+        float meterTop = titleBaseline + textSize * 0.35f;
+        float detailBaseline = meterTop + segment * 0.45f + textSize * 0.25f - detailPaint.FontMetrics.Ascent;
+        var panel = new SKRect(left - pad, y, left + blockWidth + pad, detailBaseline + detailPaint.FontMetrics.Descent + pad);
+
+        using (var panelPaint = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, (byte)(150 * alpha)) })
+            canvas.DrawRoundRect(panel, textSize * 0.4f, textSize * 0.4f, panelPaint);
+
+        float textLeft = centered ? x - titlePaint.MeasureText(title) / 2 : left;
+        canvas.DrawText(title, textLeft, titleBaseline, titlePaint);
+
+        float meterLeft = centered ? x - meterWidth / 2 : left;
+        using var segmentPaint = new SKPaint { IsAntialias = true };
+        for (int i = 0; i < DifficultyRating.MaximumScore; i++)
+        {
+            // Green (easy) through yellow to red (hard); unfilled segments stay dim.
+            var hue = 120f * (1 - i / (float)(DifficultyRating.MaximumScore - 1));
+            var color = SKColor.FromHsv(hue, 80, 95);
+            segmentPaint.Color = i < rating.Score ? color.WithAlpha(a) : SKColors.White.WithAlpha((byte)(45 * alpha));
+            float sx = meterLeft + i * (segment + gap);
+            canvas.DrawRoundRect(new SKRect(sx, meterTop, sx + segment, meterTop + segment * 0.45f), 3, 3, segmentPaint);
+        }
+
+        float detailLeft = centered ? x - detailPaint.MeasureText(details) / 2 : left;
+        canvas.DrawText(details, detailLeft, detailBaseline, detailPaint);
     }
 
     private void DrawWatermark(SKCanvas canvas)

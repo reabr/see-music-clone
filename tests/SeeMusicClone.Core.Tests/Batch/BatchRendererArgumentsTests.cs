@@ -41,6 +41,8 @@ public sealed class BatchRendererArgumentsTests
 
         Assert.DoesNotContain("-af", args);
         Assert.Contains("aac", args);
+        Assert.Equal("320k", args[args.ToList().IndexOf("-b:a") + 1]);
+        Assert.Equal("48000", args[args.ToList().IndexOf("-ar") + 1]);
     }
 
     [Fact]

@@ -36,6 +36,9 @@ YouTube-ready MP4 videos with sound.
 - Left/right hand colours follow the hands, not a fixed split at middle C
 - Video look: glowing notes, light bursts and sparks on key hits, gradient, picture or
   slideshow background, and a watermark (e.g. your channel name)
+- Chord names on screen (Am, F, G7...) with the next chord shown beside it, and a
+  difficulty rating (1-10, Beginner to Expert) with note count, range and speed
+- Export sound choice for recordings: keep the original audio, or play the notes on a piano SoundFont
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
@@ -141,6 +144,13 @@ Under `Export`:
   between them. The live view shows the first one. Click again to add more or remove them.
   Without one, a dark gradient is used.
 - Watermark box - text such as your channel name, shown in the top-right corner.
+- `Chord names` - the export names the chord being played at the top centre, with the next
+  chord small beside it. Chords are found from the notes (triads, 7ths, sus, dim, slash
+  chords for inversions); stretches without a clear chord show nothing.
+- `Difficulty` - the title card shows a 1-10 rating (Beginner, Easy, Intermediate, Advanced,
+  Expert) with a coloured meter, the note count, octave range and busiest speed; the same
+  badge sits in the top-left corner for the first 6 seconds of the notes. The rating weighs
+  notes per second, the busiest 3 seconds, chord size, hand jumps and range.
 
 These settings are remembered and also used by `Batch Render`, together with your hand colours.
 

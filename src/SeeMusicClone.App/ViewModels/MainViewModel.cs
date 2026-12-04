@@ -496,6 +496,30 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showChordNames = true;
+    /// <summary>Exports name the chord being played (and the next one) at the top.</summary>
+    public bool ShowChordNames
+    {
+        get => _showChordNames;
+        set
+        {
+            if (SetField(ref _showChordNames, value))
+                SaveUserSettings();
+        }
+    }
+
+    private bool _showDifficulty = true;
+    /// <summary>Exports show a difficulty rating and song stats on the title card and at the start.</summary>
+    public bool ShowDifficulty
+    {
+        get => _showDifficulty;
+        set
+        {
+            if (SetField(ref _showDifficulty, value))
+                SaveUserSettings();
+        }
+    }
+
     private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
     /// <summary>
     /// Pictures behind the falling notes (dimmed), in order. Exports share them evenly over the
@@ -1259,6 +1283,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             new Views.BatchLook(
                 ShowEffects,
                 FitKeyboardToSong,
+                ShowChordNames,
+                ShowDifficulty,
                 BackgroundImagePaths,
                 string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
@@ -1347,6 +1373,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             TitleText = VideoTitle,
             ShowNoteLabels = ShowNoteLabels,
             FitKeyboardToNotes = FitKeyboardToSong,
+            ShowChordNames = ShowChordNames,
+            ShowDifficulty = ShowDifficulty,
             ShowEffects = ShowEffects,
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
@@ -1649,6 +1677,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowEffects = savedShowEffects;
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
+
+            if (settings?.ShowChordNames is { } savedShowChordNames)
+                ShowChordNames = savedShowChordNames;
+
+            if (settings?.ShowDifficulty is { } savedShowDifficulty)
+                ShowDifficulty = savedShowDifficulty;
             // Older settings files kept a single BackgroundImagePath.
             var savedBackgrounds = settings?.BackgroundImagePaths
                 ?? (settings?.BackgroundImagePath is { } single ? new List<string> { single } : null);
@@ -1702,6 +1736,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
+                ShowChordNames = ShowChordNames,
+                ShowDifficulty = ShowDifficulty,
                 BackgroundImagePaths = BackgroundImagePaths.ToList(),
                 WatermarkText = WatermarkText,
                 OnsetThreshold = OnsetThreshold,
@@ -1789,6 +1825,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowEffects { get; set; }
 
         public bool? FitKeyboardToSong { get; set; }
+
+        public bool? ShowChordNames { get; set; }
+
+        public bool? ShowDifficulty { get; set; }
 
         /// <summary>Read only, from settings files saved before several backgrounds were allowed.</summary>
         public string? BackgroundImagePath { get; set; }

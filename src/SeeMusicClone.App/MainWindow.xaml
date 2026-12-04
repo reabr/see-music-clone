@@ -435,6 +435,14 @@
                                       IsChecked="{Binding FitKeyboardToSong}"
                                       Margin="0,4,20,4"
                                       ToolTip="Exported videos show only the keys the song plays (at least two octaves), so keys and notes are bigger. Best for Shorts."/>
+                            <CheckBox Content="Chord names"
+                                      IsChecked="{Binding ShowChordNames}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Exported videos name the chord being played (e.g. Am, F, G7) at the top, with the next chord beside it"/>
+                            <CheckBox Content="Difficulty"
+                                      IsChecked="{Binding ShowDifficulty}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Exported videos show a difficulty rating (1-10) with note count, range and speed on the title card and in the top-left corner for the first seconds"/>
                             <StackPanel Style="{StaticResource Field}">
                                 <Button Content="{Binding BackgroundButtonText}"
                                         Command="{Binding ChooseBackgroundCommand}"

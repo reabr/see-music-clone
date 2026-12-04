@@ -1,3 +1,4 @@
+using SeeMusicClone.Core.Analysis;
 using System.Diagnostics;
 using System.Globalization;
 using SkiaSharp;
@@ -16,6 +17,8 @@ public sealed class BatchRenderer
 {
     // Long edge of the reference frame (1080p) that the note speed slider is tuned for.
     private const double ReferenceHeightPixels = 1080.0;
+    public const string AudioBitrate = "320k";
+    public const string AudioSampleRate = "48000";
 
     private readonly MidiAudioRenderer _midiAudioRenderer = new();
 
@@ -243,7 +246,9 @@ public sealed class BatchRenderer
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),
-            WatermarkText = options.WatermarkText
+            WatermarkText = options.WatermarkText,
+            Chords = options.ShowChordNames ? ChordDetector.Detect(song.Notes) : Array.Empty<ChordSpan>(),
+            Difficulty = options.ShowDifficulty ? DifficultyRating.Compute(song.Notes) : null
         };
 
         var outputFolder = Path.GetDirectoryName(outputPath);
@@ -487,7 +492,9 @@ public sealed class BatchRenderer
             if (delayMs > 0)
                 args.AddRange(new[] { "-af", $"adelay={delayMs}:all=1" });
 
-            args.AddRange(new[] { "-c:a", "aac", "-b:a", "192k", "-shortest" });
+            // 320 kbps AAC at 48 kHz (YouTube's native rate): keeps piano attacks and quiet
+            // decays clean through YouTube's own re-encode, unlike the old 192 kbps.
+            args.AddRange(new[] { "-c:a", "aac", "-b:a", AudioBitrate, "-ar", AudioSampleRate, "-shortest" });
         }
         else
         {

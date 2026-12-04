@@ -50,6 +50,12 @@ public sealed class BatchRenderOptions
     /// </summary>
     public string? OverlayVideoPath { get; set; }
 
+    /// <summary>Name the chord being played (and the next one) at the top of the video.</summary>
+    public bool ShowChordNames { get; set; }
+
+    /// <summary>Difficulty rating and song stats on the title card and in a corner badge at the start.</summary>
+    public bool ShowDifficulty { get; set; }
+
     /// <summary>Glowing notes, light bursts and sparks where notes hit the keys.</summary>
     public bool ShowEffects { get; set; } = true;
 
