@@ -63,3 +63,4 @@
 #*.RTF   diff=astextplain
 
 *.onnx binary
+*.sf2 binary

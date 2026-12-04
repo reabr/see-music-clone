@@ -439,7 +439,7 @@
                                 <Button Content="{Binding BackgroundButtonText}"
                                         Command="{Binding ChooseBackgroundCommand}"
                                         Style="{StaticResource QuietButton}"
-                                        ToolTip="Picture behind the falling notes, dimmed so notes stay readable. Click again to change or remove."/>
+                                        ToolTip="{Binding BackgroundToolTip}"/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Watermark" Style="{StaticResource FieldLabel}"/>

@@ -34,8 +34,8 @@ YouTube-ready MP4 videos with sound.
 - Songs opened from a video can show that video picture-in-picture in the export
 - Cancel any export; progress shows an estimate of the time left
 - Left/right hand colours follow the hands, not a fixed split at middle C
-- Video look: glowing notes, light bursts and sparks on key hits, gradient or picture
-  background, and a watermark (e.g. your channel name)
+- Video look: glowing notes, light bursts and sparks on key hits, gradient, picture or
+  slideshow background, and a watermark (e.g. your channel name)
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
@@ -135,8 +135,11 @@ Under `Export`:
 - `Effects` - shaded, glowing notes, a light burst where each note hits the keys, sparks
   flying up, and a glowing line along the keyboard. The sparks are computed from the time
   alone, so the live view matches the video and re-exports are identical.
-- `Background` - a picture behind the falling notes, cropped to fill and dimmed so the notes
-  stay readable. Click again to change or remove it. Without one, a dark gradient is used.
+- `Background` - pictures behind the falling notes, cropped to fill and dimmed so the notes
+  stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the export
+  shows them in file-name order, each for an equal part of the song, with a 1.5 s fade
+  between them. The live view shows the first one. Click again to add more or remove them.
+  Without one, a dark gradient is used.
 - Watermark box - text such as your channel name, shown in the top-right corner.
 
 These settings are remembered and also used by `Batch Render`, together with your hand colours.
@@ -167,8 +170,10 @@ was transcribed from an audio or video file, that audio is muxed in as an AAC tr
 MIDI songs have no recording, so the exporter synthesizes one with
 [MeltySynth](https://github.com/sinshu/meltysynth) and a SoundFont you pick with
 `Piano Sound` (or the `Piano sound` field in Batch Render). Any General MIDI or piano
-`.sf2` works, for example GeneralUser GS or a Salamander Grand Piano SoundFont. Without
-a SoundFont, MIDI videos stay silent.
+`.sf2` works, for example GeneralUser GS or a Salamander Grand Piano SoundFont. When you
+pick none, the app uses its built-in piano (`SoundFonts\piano.sf2` next to the app, the
+FreePats Acoustic Grand Piano, CC0). Builds without that file and without a chosen
+SoundFont export MIDI videos silent.
 
 Note speed is tuned for 1080p and scaled with the frame size, so a 4K video shows the
 same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.

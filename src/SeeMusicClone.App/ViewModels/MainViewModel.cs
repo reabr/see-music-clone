@@ -495,24 +495,44 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private string? _backgroundImagePath;
-    /// <summary>Picture behind the falling notes (dimmed); null for the dark gradient.</summary>
-    public string? BackgroundImagePath
+    private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
+    /// <summary>
+    /// Pictures behind the falling notes (dimmed), in order. Exports share them evenly over the
+    /// song with a cross-fade; empty for the dark gradient.
+    /// </summary>
+    public IReadOnlyList<string> BackgroundImagePaths
     {
-        get => _backgroundImagePath;
+        get => _backgroundImagePaths;
         private set
         {
-            if (SetField(ref _backgroundImagePath, value))
+            if (SetField(ref _backgroundImagePaths, value))
             {
+                OnPropertyChanged(nameof(BackgroundImagePath));
                 OnPropertyChanged(nameof(BackgroundButtonText));
+                OnPropertyChanged(nameof(BackgroundToolTip));
                 SaveUserSettings();
             }
         }
     }
 
-    public string BackgroundButtonText => string.IsNullOrWhiteSpace(BackgroundImagePath)
-        ? "Background: none"
-        : $"Background: {Path.GetFileNameWithoutExtension(BackgroundImagePath)}";
+    /// <summary>First background picture, shown behind the live view.</summary>
+    public string? BackgroundImagePath => BackgroundImagePaths.Count > 0 ? BackgroundImagePaths[0] : null;
+
+    public string BackgroundButtonText => BackgroundImagePaths.Count switch
+    {
+        0 => "Background: none",
+        1 => $"Background: {Path.GetFileNameWithoutExtension(BackgroundImagePaths[0])}",
+        var n => $"Backgrounds: {n} pictures"
+    };
+
+    public string BackgroundToolTip => BackgroundImagePaths.Count switch
+    {
+        0 => "Pictures behind the falling notes, dimmed so notes stay readable. Pick several for a slideshow.",
+        1 => $"{BackgroundImagePaths[0]}\nClick to add more pictures, change or remove.",
+        _ => "Exported videos show these in order, each for an equal part of the song, with a fade between:\n" +
+             string.Join("\n", BackgroundImagePaths.Select((p, i) => $"{i + 1}. {Path.GetFileName(p)}")) +
+             "\nThe live view shows the first one. Click to add more, change or remove."
+    };
 
     private string _watermarkText = string.Empty;
     /// <summary>Text such as a channel name drawn in the top-right corner of the video.</summary>
@@ -605,15 +625,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool HasSoundFont => !string.IsNullOrWhiteSpace(SoundFontPath) && File.Exists(SoundFontPath);
+    private bool HasChosenSoundFont => !string.IsNullOrWhiteSpace(SoundFontPath) && File.Exists(SoundFontPath);
 
-    public string SoundFontButtonText => HasSoundFont
+    /// <summary>The user's SoundFont, else the piano SoundFont bundled with the app, else null.</summary>
+    private string? EffectiveSoundFontPath => BundledSoundFont.Resolve(SoundFontPath);
+
+    private bool HasSoundFont => EffectiveSoundFontPath != null;
+
+    public string SoundFontButtonText => HasChosenSoundFont
         ? $"Piano Sound: {Path.GetFileNameWithoutExtension(SoundFontPath)}"
-        : "Piano Sound: none";
+        : HasSoundFont ? "Piano Sound: built-in piano" : "Piano Sound: none";
 
-    public string SoundFontToolTip => HasSoundFont
+    public string SoundFontToolTip => HasChosenSoundFont
         ? $"MIDI exports use this SoundFont for their soundtrack:\n{SoundFontPath}\nClick to change."
-        : "Choose a SoundFont (.sf2) so exported MIDI videos have sound. Without one, MIDI exports are silent.";
+        : HasSoundFont
+            ? "MIDI exports use the piano SoundFont that comes with the app. Click to choose your own .sf2."
+            : "Choose a SoundFont (.sf2) so exported MIDI videos have sound. Without one, MIDI exports are silent.";
 
     private ExportResolutionOption? _selectedExportResolution;
     public ExportResolutionOption SelectedExportResolution
@@ -1141,31 +1168,44 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private void ChooseBackground()
     {
-        if (!string.IsNullOrWhiteSpace(BackgroundImagePath))
+        bool addToCurrent = false;
+        if (BackgroundImagePaths.Count > 0)
         {
             var answer = MessageBox.Show(
-                $"Current background: {Path.GetFileName(BackgroundImagePath)}\n\nYes = choose another picture, No = remove it.",
-                "Background", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                $"Current backgrounds ({BackgroundImagePaths.Count}):\n" +
+                string.Join("\n", BackgroundImagePaths.Select((p, i) => $"{i + 1}. {Path.GetFileName(p)}")) +
+                "\n\nYes = add more pictures\nNo = remove all\nCancel = keep as is\n\n" +
+                "(To replace them, choose No, then click again.)",
+                "Backgrounds", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Cancel)
                 return;
             if (answer == MessageBoxResult.No)
             {
-                BackgroundImagePath = null;
-                StatusText = "Background removed.";
+                BackgroundImagePaths = Array.Empty<string>();
+                StatusText = "Backgrounds removed.";
                 return;
             }
+
+            addToCurrent = true;
         }
 
         var dialog = new OpenFileDialog
         {
             Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*",
-            Title = "Choose a background picture"
+            Title = "Choose background pictures (hold Ctrl or Shift to pick several)",
+            Multiselect = true
         };
-        if (dialog.ShowDialog() == true)
-        {
-            BackgroundImagePath = dialog.FileName;
-            StatusText = $"Background: {Path.GetFileName(dialog.FileName)} (dimmed so notes stay readable).";
-        }
+        if (dialog.ShowDialog() != true || dialog.FileNames.Length == 0)
+            return;
+
+        // Picked files come back in no useful order; sort by name so "1.jpg, 2.jpg..." play in order.
+        var picked = dialog.FileNames.OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase);
+        BackgroundImagePaths = (addToCurrent ? BackgroundImagePaths.Concat(picked) : picked)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        StatusText = BackgroundImagePaths.Count == 1
+            ? $"Background: {Path.GetFileName(BackgroundImagePaths[0])} (dimmed so notes stay readable)."
+            : $"{BackgroundImagePaths.Count} backgrounds: exports switch between them across the song.";
     }
 
     private void ChooseSoundFont()
@@ -1175,7 +1215,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Filter = "SoundFont (*.sf2)|*.sf2|All files (*.*)|*.*",
             Title = "Choose a piano SoundFont for MIDI exports"
         };
-        if (HasSoundFont)
+        if (HasChosenSoundFont)
             dialog.InitialDirectory = Path.GetDirectoryName(SoundFontPath);
 
         if (dialog.ShowDialog() == true)
@@ -1188,14 +1228,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private void OpenBatchRenderWindow()
     {
         var window = new Views.BatchRenderWindow(
-            HasSoundFont ? SoundFontPath : null,
+            EffectiveSoundFontPath,
             SelectedExportFps,
             SelectedExportQuality.Crf,
             SelectedExportQuality.Preset,
             new Views.BatchLook(
                 ShowEffects,
                 FitKeyboardToSong,
-                BackgroundImagePath,
+                BackgroundImagePaths,
                 string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
                 (RightHandColor.R, RightHandColor.G, RightHandColor.B)));
@@ -1283,15 +1323,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowNoteLabels = ShowNoteLabels,
             FitKeyboardToNotes = FitKeyboardToSong,
             ShowEffects = ShowEffects,
-            BackgroundImagePath = BackgroundImagePath,
+            BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
             // With "Piano sound" they get the notes synthesized instead (needs a SoundFont).
             AudioPath = songToExport.SourceType == SongSourceType.Audio && !(PlayPianoSound && HasSoundFont)
                 ? songToExport.FilePath
                 : null,
-            // MIDI songs get a synthesized soundtrack when a SoundFont is chosen.
-            SoundFontPath = HasSoundFont ? SoundFontPath : null,
+            // MIDI songs get a synthesized soundtrack (chosen SoundFont, else the bundled piano).
+            SoundFontPath = EffectiveSoundFontPath,
             OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
                 ? songToExport.SourceVideoPath
                 : null
@@ -1580,8 +1620,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowEffects = savedShowEffects;
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
-            if (!string.IsNullOrWhiteSpace(settings?.BackgroundImagePath) && File.Exists(settings.BackgroundImagePath))
-                BackgroundImagePath = settings.BackgroundImagePath;
+            // Older settings files kept a single BackgroundImagePath.
+            var savedBackgrounds = settings?.BackgroundImagePaths
+                ?? (settings?.BackgroundImagePath is { } single ? new List<string> { single } : null);
+            if (savedBackgrounds != null)
+                BackgroundImagePaths = savedBackgrounds.Where(File.Exists).ToArray();
             if (settings?.WatermarkText != null)
                 WatermarkText = settings.WatermarkText;
 
@@ -1629,7 +1672,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
-                BackgroundImagePath = BackgroundImagePath,
+                BackgroundImagePaths = BackgroundImagePaths.ToList(),
                 WatermarkText = WatermarkText,
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
@@ -1715,7 +1758,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         public bool? FitKeyboardToSong { get; set; }
 
+        /// <summary>Read only, from settings files saved before several backgrounds were allowed.</summary>
         public string? BackgroundImagePath { get; set; }
+
+        public List<string>? BackgroundImagePaths { get; set; }
 
         public string? WatermarkText { get; set; }
 

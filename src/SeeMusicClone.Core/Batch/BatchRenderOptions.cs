@@ -53,8 +53,11 @@ public sealed class BatchRenderOptions
     /// <summary>Glowing notes, light bursts and sparks where notes hit the keys.</summary>
     public bool ShowEffects { get; set; } = true;
 
-    /// <summary>Optional picture behind the falling notes (cropped to fill, dimmed). Null = dark gradient.</summary>
-    public string? BackgroundImagePath { get; set; }
+    /// <summary>
+    /// Optional pictures behind the falling notes (cropped to fill, dimmed). Several share the song
+    /// evenly, in order, with a cross-fade between them. Empty = dark gradient.
+    /// </summary>
+    public IReadOnlyList<string> BackgroundImagePaths { get; set; } = Array.Empty<string>();
 
     /// <summary>Optional text such as a channel name, drawn in the top-right corner.</summary>
     public string? WatermarkText { get; set; }

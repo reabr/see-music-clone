@@ -24,4 +24,11 @@
     <None Include="Audio\Transcription\Assets\Transkun\LICENSE" Link="Models\Transkun-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Default piano SoundFont for exports (see Audio\Assets\SoundFonts\README.md for source and
+         licence). Copied next to the app as SoundFonts\piano.sf2; builds without it stay valid. -->
+    <None Include="Audio\Assets\SoundFonts\piano.sf2" Condition="Exists('Audio\Assets\SoundFonts\piano.sf2')" Link="SoundFonts\piano.sf2" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Audio\Assets\SoundFonts\LICENSE.txt" Condition="Exists('Audio\Assets\SoundFonts\LICENSE.txt')" Link="SoundFonts\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

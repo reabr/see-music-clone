@@ -112,7 +112,7 @@ public partial class BatchRenderWindow : Window
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
-            BackgroundImagePath = _look?.BackgroundImagePath,
+            BackgroundImagePaths = _look?.BackgroundImagePaths ?? Array.Empty<string>(),
             WatermarkText = _look?.WatermarkText,
             LeftHandColor = _look?.LeftHandColor ?? SeeMusicClone.Core.Rendering.NoteColorPalette.DefaultLeftHandColor,
             RightHandColor = _look?.RightHandColor ?? SeeMusicClone.Core.Rendering.NoteColorPalette.DefaultRightHandColor
@@ -186,7 +186,7 @@ public partial class BatchRenderWindow : Window
 public sealed record BatchLook(
     bool ShowEffects,
     bool FitKeyboardToNotes,
-    string? BackgroundImagePath,
+    IReadOnlyList<string> BackgroundImagePaths,
     string? WatermarkText,
     (byte R, byte G, byte B) LeftHandColor,
     (byte R, byte G, byte B) RightHandColor);

@@ -27,20 +27,32 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Optional text (e.g. channel name) drawn in the top-right corner.</summary>
     public string? WatermarkText { get; set; }
 
-    /// <summary>Optional background picture behind the falling notes, dimmed for readability.</summary>
-    public string? BackgroundImagePath
+    /// <summary>
+    /// Optional background pictures behind the falling notes, dimmed for readability. With several,
+    /// each shows for <see cref="BackgroundSlideSeconds"/> and cross-fades into the next.
+    /// </summary>
+    public IReadOnlyList<string> BackgroundImagePaths
     {
-        get => _backgroundImagePath;
+        get => _backgroundImagePaths;
         set
         {
-            if (_backgroundImagePath == value)
+            value ??= Array.Empty<string>();
+            if (_backgroundImagePaths.SequenceEqual(value))
                 return;
-            _backgroundImagePath = value;
-            _backgroundImage?.Dispose();
-            _backgroundImage = null;
-            _backgroundLoaded = false;
+            _backgroundImagePaths = value.ToArray();
+            DisposeBackgroundImages();
         }
     }
+
+    /// <summary>Single-picture shortcut for <see cref="BackgroundImagePaths"/>.</summary>
+    public string? BackgroundImagePath
+    {
+        get => _backgroundImagePaths.Count > 0 ? _backgroundImagePaths[0] : null;
+        set => BackgroundImagePaths = string.IsNullOrWhiteSpace(value) ? Array.Empty<string>() : new[] { value };
+    }
+
+    /// <summary>Seconds each background picture stays before fading to the next (several pictures only).</summary>
+    public double BackgroundSlideSeconds { get; set; } = double.PositiveInfinity;
 
     private static readonly SKColor BackgroundTop = new(24, 22, 34);
     private static readonly SKColor BackgroundBottom = new(10, 10, 14);
@@ -53,9 +65,9 @@ public sealed class FrameRenderer : IDisposable
     // Background pictures are darkened this much so notes stay readable on any image.
     private const byte BackgroundImageDim = 150;
 
-    private string? _backgroundImagePath;
-    private SKBitmap? _backgroundImage;
-    private bool _backgroundLoaded;
+    private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
+    // Pictures decoded on first use and pre-cropped to the frame size; ones that failed are left out.
+    private SKBitmap[]? _backgroundImages;
 
     public FrameRenderer(int width, int height)
     {
@@ -66,8 +78,15 @@ public sealed class FrameRenderer : IDisposable
 
     public void Dispose()
     {
-        _backgroundImage?.Dispose();
-        _backgroundImage = null;
+        DisposeBackgroundImages();
+    }
+
+    private void DisposeBackgroundImages()
+    {
+        if (_backgroundImages != null)
+            foreach (var image in _backgroundImages)
+                image.Dispose();
+        _backgroundImages = null;
     }
 
     /// <summary>Renders a static title card (e.g. song name) as raw BGRA8888 bytes, same format as RenderFrame.</summary>
@@ -75,7 +94,7 @@ public sealed class FrameRenderer : IDisposable
     {
         using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
-        DrawBackground(canvas, Height);
+        DrawBackground(canvas, Height, timeSeconds: 0);
 
         using var typeface = SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
         using var titlePaint = new SKPaint
@@ -134,7 +153,7 @@ public sealed class FrameRenderer : IDisposable
 
         double keyboardHeight = GetKeyboardHeight();
         double fallAreaHeight = Height - keyboardHeight;
-        DrawBackground(canvas, (float)fallAreaHeight);
+        DrawBackground(canvas, (float)fallAreaHeight, timeSeconds);
 
         var keys = PianoLayout.Compute(Width, keyboardHeight, lowestNote: KeyRange.Lowest, highestNote: KeyRange.Highest);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
@@ -336,17 +355,19 @@ public sealed class FrameRenderer : IDisposable
         canvas.DrawLine(0, y, Width, y, paint);
     }
 
-    private void DrawBackground(SKCanvas canvas, float fallAreaHeight)
+    private void DrawBackground(SKCanvas canvas, float fallAreaHeight, double timeSeconds)
     {
-        var image = GetBackgroundImage();
-        if (image != null)
+        var images = GetBackgroundImages();
+        if (images.Count > 0)
         {
-            // Cover the frame (crop, never stretch), then darken.
-            float scale = Math.Max((float)Width / image.Width, (float)Height / image.Height);
-            float w = image.Width * scale, h = image.Height * scale;
-            var dest = new SKRect((Width - w) / 2, (Height - h) / 2, (Width + w) / 2, (Height + h) / 2);
-            using var imagePaint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
-            canvas.DrawBitmap(image, dest, imagePaint);
+            var (current, next, blend) = BackgroundSlideshow.GetSlide(timeSeconds, images.Count, BackgroundSlideSeconds);
+            canvas.DrawBitmap(images[current], 0, 0);
+            if (blend > 0)
+            {
+                using var fadePaint = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(blend * 255)) };
+                canvas.DrawBitmap(images[next], 0, 0, fadePaint);
+            }
+
             using var dim = new SKPaint { Color = new SKColor(0, 0, 0, BackgroundImageDim) };
             canvas.DrawRect(new SKRect(0, 0, Width, Height), dim);
             return;
@@ -362,26 +383,43 @@ public sealed class FrameRenderer : IDisposable
         canvas.DrawRect(new SKRect(0, 0, Width, Height), paint);
     }
 
-    private SKBitmap? GetBackgroundImage()
+    /// <summary>The pictures that loaded, in order, each already cropped and scaled to the frame.</summary>
+    private IReadOnlyList<SKBitmap> GetBackgroundImages()
     {
-        if (_backgroundLoaded)
-            return _backgroundImage;
+        _backgroundImages ??= _backgroundImagePaths.Select(LoadCoverBitmap).OfType<SKBitmap>().ToArray();
+        return _backgroundImages;
+    }
 
-        _backgroundLoaded = true;
-        if (string.IsNullOrWhiteSpace(_backgroundImagePath) || !File.Exists(_backgroundImagePath))
+    /// <summary>
+    /// Decodes a picture and scales it to cover the frame (crop, never stretch), so each video frame
+    /// is a plain copy and many large photos do not each keep their full size in memory.
+    /// A missing or broken file gives null and is skipped, so it never fails the export.
+    /// </summary>
+    private SKBitmap? LoadCoverBitmap(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return null;
 
-        // A broken image file must not fail the export; it just falls back to the gradient.
         try
         {
-            _backgroundImage = SKBitmap.Decode(_backgroundImagePath);
+            using var source = SKBitmap.Decode(path);
+            if (source == null || source.Width == 0 || source.Height == 0)
+                return null;
+
+            float scale = Math.Max((float)Width / source.Width, (float)Height / source.Height);
+            float w = source.Width * scale, h = source.Height * scale;
+            var dest = new SKRect((Width - w) / 2, (Height - h) / 2, (Width + w) / 2, (Height + h) / 2);
+
+            var cover = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            using var canvas = new SKCanvas(cover);
+            using var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
+            canvas.DrawBitmap(source, dest, paint);
+            return cover;
         }
         catch (Exception)
         {
-            _backgroundImage = null;
+            return null;
         }
-
-        return _backgroundImage;
     }
 
     private void DrawWatermark(SKCanvas canvas)
