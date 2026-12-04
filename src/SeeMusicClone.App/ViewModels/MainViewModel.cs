@@ -496,7 +496,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool _showChordNames = true;
+    private bool _showChordNames;
     /// <summary>Exports name the chord being played (and the next one) at the top.</summary>
     public bool ShowChordNames
     {
@@ -689,6 +689,26 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public bool CanChooseExportSound => Song?.SourceType == SongSourceType.Audio;
+
+    public IReadOnlyList<ExportHandsOption> ExportHandsOptions { get; } = new[]
+    {
+        new ExportHandsOption("Both hands", new[] { ExportHands.Both }),
+        new ExportHandsOption("Right hand only", new[] { ExportHands.RightOnly }),
+        new ExportHandsOption("Left hand only", new[] { ExportHands.LeftOnly }),
+        new ExportHandsOption("All 3 (both, right, left)", new[] { ExportHands.Both, ExportHands.RightOnly, ExportHands.LeftOnly })
+    };
+
+    private ExportHandsOption? _selectedExportHands;
+    /// <summary>Export both hands, one hand only, or a separate video for each.</summary>
+    public ExportHandsOption SelectedExportHands
+    {
+        get => _selectedExportHands ??= ExportHandsOptions[0];
+        set
+        {
+            if (SetField(ref _selectedExportHands, value ?? ExportHandsOptions[0]))
+                SaveUserSettings();
+        }
+    }
 
     private ExportResolutionOption? _selectedExportResolution;
     public ExportResolutionOption SelectedExportResolution
@@ -1409,8 +1429,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             var renderer = new BatchRenderer();
             var token = cancellation.Token;
-            await Task.Run(() => renderer.RenderSongAsync(songToExport, dialog.FileName, options, progress, token));
-            StatusText = $"Exported {Path.GetFileName(dialog.FileName)}";
+            var exported = new List<string>();
+            foreach (var hands in SelectedExportHands.Videos)
+            {
+                if (hands != ExportHands.Both && BatchRenderer.SelectHands(songToExport, hands).Notes.Count == 0)
+                    continue; // e.g. a melody with no left-hand notes: nothing to show
+
+                var suffix = ExportHandsOption.GetSuffix(hands);
+                var outputPath = Path.Combine(
+                    Path.GetDirectoryName(dialog.FileName) ?? string.Empty,
+                    Path.GetFileNameWithoutExtension(dialog.FileName) + suffix + Path.GetExtension(dialog.FileName));
+                options.Hands = hands;
+                options.TitleText = string.IsNullOrWhiteSpace(VideoTitle) ? VideoTitle : VideoTitle + suffix;
+                await Task.Run(() => renderer.RenderSongAsync(songToExport, outputPath, options, progress, token));
+                exported.Add(Path.GetFileName(outputPath));
+            }
+
+            StatusText = exported.Count == 0
+                ? "Nothing exported: the song has no notes for that hand."
+                : $"Exported {string.Join(", ", exported)}";
         }
         catch (OperationCanceledException)
         {
@@ -1664,6 +1701,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedExportSound != null)
                 _selectedExportSound = savedExportSound;
 
+            var savedExportHands = ExportHandsOptions.FirstOrDefault(o => o.DisplayName == settings?.ExportHands);
+            if (savedExportHands != null)
+                _selectedExportHands = savedExportHands;
+
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
 
@@ -1678,7 +1719,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
 
-            if (settings?.ShowChordNames is { } savedShowChordNames)
+            if (settings?.ChordNamesOnVideo is { } savedShowChordNames)
                 ShowChordNames = savedShowChordNames;
 
             if (settings?.ShowDifficulty is { } savedShowDifficulty)
@@ -1732,11 +1773,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowSourceVideo = ShowSourceVideo,
                 PlayPianoSound = PlayPianoSound,
                 ExportSound = SelectedExportSound.DisplayName,
+                ExportHands = SelectedExportHands.DisplayName,
                 AudiverisPath = _audiverisPath,
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
-                ShowChordNames = ShowChordNames,
+                ChordNamesOnVideo = ShowChordNames,
                 ShowDifficulty = ShowDifficulty,
                 BackgroundImagePaths = BackgroundImagePaths.ToList(),
                 WatermarkText = WatermarkText,
@@ -1818,6 +1860,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         public string? ExportSound { get; set; }
 
+        public string? ExportHands { get; set; }
+
         public string? AudiverisPath { get; set; }
 
         public bool? ShowNoteLabels { get; set; }
@@ -1826,7 +1870,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         public bool? FitKeyboardToSong { get; set; }
 
-        public bool? ShowChordNames { get; set; }
+        // Renamed from ShowChordNames when the default went OFF, so older saved "on" values are dropped.
+        public bool? ChordNamesOnVideo { get; set; }
 
         public bool? ShowDifficulty { get; set; }
 

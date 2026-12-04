@@ -39,6 +39,7 @@ YouTube-ready MP4 videos with sound.
 - Chord names on screen (Am, F, G7...) with the next chord shown beside it, and a
   difficulty rating (1-10, Beginner to Expert) with note count, range and speed
 - Export sound choice for recordings: keep the original audio, or play the notes on a piano SoundFont
+- Hand-separate exports: right hand only, left hand only, or all three videos in one go
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
@@ -87,6 +88,10 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
    For songs opened from a video, `Show video` puts the original video in the top-right corner.
    With `Piano sound` on, songs from audio or video export with the notes synthesized on piano
    instead of the recording (needs a `Piano Sound` SoundFont; without one the recording is used).
+   `Hands` exports both hands, only the right or left hand, or all three as separate videos
+   (`song.mp4`, `song - Right hand.mp4`, `song - Left hand.mp4`). One-hand videos fit the
+   keyboard to that hand, so keys are bigger (good for Shorts); with piano sound only that
+   hand is heard, the original recording stays whole.
    Click `Cancel Export` to stop; the unfinished file is deleted.
 10. Click `Batch Render` to export every MIDI file in a folder.
 
@@ -144,7 +149,7 @@ Under `Export`:
   between them. The live view shows the first one. Click again to add more or remove them.
   Without one, a dark gradient is used.
 - Watermark box - text such as your channel name, shown in the top-right corner.
-- `Chord names` - the export names the chord being played at the top centre, with the next
+- `Chord names` (off by default) - the export names the chord being played at the top centre, with the next
   chord small beside it. Chords are found from the notes (triads, 7ths, sus, dim, slash
   chords for inversions); stretches without a clear chord show nothing.
 - `Difficulty` - the title card shows a 1-10 rating (Beginner, Easy, Intermediate, Advanced,

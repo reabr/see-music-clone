@@ -112,7 +112,7 @@ public partial class BatchRenderWindow : Window
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
-            ShowChordNames = _look?.ShowChordNames ?? true,
+            ShowChordNames = _look?.ShowChordNames ?? false,
             ShowDifficulty = _look?.ShowDifficulty ?? true,
             BackgroundImagePaths = _look?.BackgroundImagePaths ?? Array.Empty<string>(),
             WatermarkText = _look?.WatermarkText,
