@@ -57,7 +57,7 @@ public sealed class BatchRendererArgumentsTests
 
     [Theory]
     [InlineData(1920, 1080, 140, 140)]
-    [InlineData(1080, 1920, 140, 140)]
+    [InlineData(1080, 1920, 135, 240)]
     [InlineData(3840, 2160, 140, 280)]
     [InlineData(1280, 720, 150, 100)]
     public void GetScaledNoteSpeed_KeepsSameMusicOnScreenAtEveryResolution(

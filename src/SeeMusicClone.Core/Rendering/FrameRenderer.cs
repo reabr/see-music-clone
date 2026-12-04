@@ -65,6 +65,9 @@ public sealed class FrameRenderer : IDisposable
     // Background pictures are darkened this much so notes stay readable on any image.
     private const byte BackgroundImageDim = 150;
 
+    // Width of a black-key note in tall frames, as a share of a white key.
+    private const double PortraitBlackNoteWidthOfWhiteKey = 0.8;
+
     private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
     // Pictures decoded on first use and pre-cropped to the frame size; ones that failed are left out.
     private SKBitmap[]? _backgroundImages;
@@ -177,11 +180,20 @@ public sealed class FrameRenderer : IDisposable
 
                 var color = GetNoteColor(note.IsRightHand);
 
-                // Full-length note, same as the live view.
+                // Full-length note, same as the live view. In tall frames (Shorts) the keys are
+                // narrow, so black-key notes are widened to read as clearly as white-key ones.
+                double noteX = key.X;
+                double noteWidth = key.Width;
+                if (key.IsBlack && Height > Width)
+                {
+                    noteWidth = Math.Max(key.Width, whiteKeyWidth * PortraitBlackNoteWidthOfWhiteKey);
+                    noteX = key.X + (key.Width - noteWidth) / 2;
+                }
+
                 var headRect = new SKRect(
-                    (float)(key.X + 1),
+                    (float)(noteX + 1),
                     (float)Math.Max(0, visualNoteTopY),
-                    (float)(key.X + key.Width - 1),
+                    (float)(noteX + noteWidth - 1),
                     (float)Math.Min(fallAreaHeight, noteBottomY));
                 if (headRect.Height > 0)
                     DrawNoteHead(canvas, paint, headRect, color);

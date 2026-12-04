@@ -63,6 +63,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
                 OnPropertyChanged(nameof(CanShowSourceVideo));
                 OnPropertyChanged(nameof(CanPlayPianoSound));
+                OnPropertyChanged(nameof(CanChooseExportSound));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -86,7 +87,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private bool _playPianoSound;
     /// <summary>
     /// For songs transcribed from audio or video: hear the detected notes played on piano instead
-    /// of the original recording, in the app and in exported videos.
+    /// of the original recording in the app. Exports have their own choice (SelectedExportSound).
     /// </summary>
     public bool PlayPianoSound
     {
@@ -637,10 +638,33 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         : HasSoundFont ? "Piano Sound: built-in piano" : "Piano Sound: none";
 
     public string SoundFontToolTip => HasChosenSoundFont
-        ? $"MIDI exports use this SoundFont for their soundtrack:\n{SoundFontPath}\nClick to change."
+        ? $"Exports with piano sound (MIDI songs, or Sound = Piano) use this SoundFont:\n{SoundFontPath}\nClick to change."
         : HasSoundFont
-            ? "MIDI exports use the piano SoundFont that comes with the app. Click to choose your own .sf2."
-            : "Choose a SoundFont (.sf2) so exported MIDI videos have sound. Without one, MIDI exports are silent.";
+            ? "Exports with piano sound (MIDI songs, or Sound = Piano) use the piano SoundFont that comes with the app. Click to choose your own .sf2."
+            : "Choose a piano SoundFont (.sf2) for exports with piano sound. Without one, MIDI exports are silent.";
+
+    public IReadOnlyList<ExportSoundOption> ExportSoundOptions { get; } = new[]
+    {
+        new ExportSoundOption("Original recording", UseOriginalAudio: true),
+        new ExportSoundOption("Piano (SoundFont)", UseOriginalAudio: false)
+    };
+
+    private ExportSoundOption? _selectedExportSound;
+    /// <summary>
+    /// Soundtrack of exported videos for songs opened from audio or video. MIDI and sheet-music
+    /// songs always use the piano SoundFont.
+    /// </summary>
+    public ExportSoundOption SelectedExportSound
+    {
+        get => _selectedExportSound ??= ExportSoundOptions[0];
+        set
+        {
+            if (SetField(ref _selectedExportSound, value ?? ExportSoundOptions[0]))
+                SaveUserSettings();
+        }
+    }
+
+    public bool CanChooseExportSound => Song?.SourceType == SongSourceType.Audio;
 
     private ExportResolutionOption? _selectedExportResolution;
     public ExportResolutionOption SelectedExportResolution
@@ -1213,7 +1237,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var dialog = new OpenFileDialog
         {
             Filter = "SoundFont (*.sf2)|*.sf2|All files (*.*)|*.*",
-            Title = "Choose a piano SoundFont for MIDI exports"
+            Title = "Choose a piano SoundFont for exports"
         };
         if (HasChosenSoundFont)
             dialog.InitialDirectory = Path.GetDirectoryName(SoundFontPath);
@@ -1221,7 +1245,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (dialog.ShowDialog() == true)
         {
             SoundFontPath = dialog.FileName;
-            StatusText = $"MIDI exports will use {Path.GetFileName(dialog.FileName)} for sound.";
+            StatusText = $"Piano sound in exports will use {Path.GetFileName(dialog.FileName)}.";
         }
     }
 
@@ -1273,7 +1297,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         if (Song is not { Notes.Count: > 0 } songToExport) return;
 
-        if (songToExport.SourceType == SongSourceType.Audio && PlayPianoSound && !HasSoundFont)
+        bool exportPianoSound = songToExport.SourceType == SongSourceType.Audio && !SelectedExportSound.UseOriginalAudio;
+        if (exportPianoSound && !HasSoundFont)
         {
             var answer = MessageBox.Show(
                 "Exporting with piano sound needs a piano SoundFont (.sf2) file.\n\n" +
@@ -1326,8 +1351,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
-            // With "Piano sound" they get the notes synthesized instead (needs a SoundFont).
-            AudioPath = songToExport.SourceType == SongSourceType.Audio && !(PlayPianoSound && HasSoundFont)
+            // With export sound "Piano (SoundFont)" they get the notes synthesized instead.
+            AudioPath = songToExport.SourceType == SongSourceType.Audio && !(exportPianoSound && HasSoundFont)
                 ? songToExport.FilePath
                 : null,
             // MIDI songs get a synthesized soundtrack (chosen SoundFont, else the bundled piano).
@@ -1607,6 +1632,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (settings?.PlayPianoSound is { } savedPlayPianoSound)
                 _playPianoSound = savedPlayPianoSound;
 
+            var savedExportSound = ExportSoundOptions.FirstOrDefault(o => o.DisplayName == settings?.ExportSound);
+            if (savedExportSound != null)
+                _selectedExportSound = savedExportSound;
+
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
 
@@ -1668,6 +1697,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
                 PlayPianoSound = PlayPianoSound,
+                ExportSound = SelectedExportSound.DisplayName,
                 AudiverisPath = _audiverisPath,
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
@@ -1749,6 +1779,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowSourceVideo { get; set; }
 
         public bool? PlayPianoSound { get; set; }
+
+        public string? ExportSound { get; set; }
 
         public string? AudiverisPath { get; set; }
 

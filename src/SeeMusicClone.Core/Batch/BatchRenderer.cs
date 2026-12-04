@@ -15,7 +15,7 @@ namespace SeeMusicClone.Core.Batch;
 public sealed class BatchRenderer
 {
     // Long edge of the reference frame (1080p) that the note speed slider is tuned for.
-    private const double ReferenceLongEdgePixels = 1920.0;
+    private const double ReferenceHeightPixels = 1080.0;
 
     private readonly MidiAudioRenderer _midiAudioRenderer = new();
 
@@ -212,11 +212,12 @@ public sealed class BatchRenderer
          song.FilePath.EndsWith(".midi", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// The note speed setting is tuned for 1080p. Scale it with the frame so a 4K or 720p video
-    /// shows the same amount of music on screen as 1080p, just sharper or softer.
+    /// The note speed setting is tuned for 1080p. Scale it with the frame height so every format
+    /// shows the same seconds of music falling: 4K and 720p look like 1080p, and tall Shorts get
+    /// longer, faster notes instead of short dashes spread over a mostly empty screen.
     /// </summary>
     public static double GetScaledNoteSpeed(BatchRenderOptions options) =>
-        options.NoteSpeedPixelsPerSecond * Math.Max(options.Width, options.Height) / ReferenceLongEdgePixels;
+        options.NoteSpeedPixelsPerSecond * options.Height / ReferenceHeightPixels;
 
     private static async Task<string?> RenderVideoAsync(
         MidiSong song,

@@ -376,7 +376,7 @@
                                       IsChecked="{Binding PlayPianoSound}"
                                       IsEnabled="{Binding CanPlayPianoSound}"
                                       Margin="0,4,20,4"
-                                      ToolTip="For songs opened from audio or video: hear the detected notes played on piano instead of the original recording. Exported videos use it too when a SoundFont is chosen in the Export tab."/>
+                                      ToolTip="For songs opened from audio or video: hear the detected notes played on piano instead of the original recording. Choose the exported video's sound in the Export tab."/>
 
                             <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Audio sync" Style="{StaticResource FieldLabel}"/>
@@ -481,6 +481,15 @@
                                           DisplayMemberPath="DisplayName"
                                           Width="150"
                                           ToolTip="Video quality. Higher quality means bigger files and slower export."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Sound" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportSoundOptions}"
+                                          SelectedItem="{Binding SelectedExportSound}"
+                                          DisplayMemberPath="DisplayName"
+                                          IsEnabled="{Binding CanChooseExportSound}"
+                                          Width="160"
+                                          ToolTip="Soundtrack of the exported video for songs opened from audio or video: keep the original recording, or play the detected notes on the piano SoundFont chosen on the right. MIDI and sheet music always use the piano SoundFont."/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
                                 <Button Content="{Binding SoundFontButtonText}"
