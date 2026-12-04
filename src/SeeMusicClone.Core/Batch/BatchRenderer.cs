@@ -155,6 +155,16 @@ public sealed class BatchRenderer
         IProgress<BatchRenderProgress> progress,
         CancellationToken cancellationToken)
     {
+        bool oneHand = options.Hands != ExportHands.Both;
+        if (oneHand)
+        {
+            song = SelectHands(song, options.Hands);
+            if (song.Notes.Count == 0)
+                return options.Hands == ExportHands.RightOnly
+                    ? "The song has no right-hand notes."
+                    : "The song has no left-hand notes.";
+        }
+
         if (!string.IsNullOrWhiteSpace(options.AudioPath) || !ShouldSynthesizeAudio(song, options))
         {
             return await RenderVideoAsync(
@@ -178,9 +188,10 @@ public sealed class BatchRenderer
         try
         {
             var midiPath = song.FilePath;
-            if (!IsMidiFile(song))
+            if (!IsMidiFile(song) || oneHand)
             {
-                // No MIDI file behind the song (e.g. transcribed audio): write its notes to one.
+                // No MIDI file behind the song (e.g. transcribed audio), or only one hand's notes
+                // should sound: write the notes to one.
                 notesMidiPath = Path.Combine(tempFolder, Guid.NewGuid().ToString("N") + ".mid");
                 MidiWriter.Write(song, notesMidiPath);
                 midiPath = notesMidiPath;
@@ -197,6 +208,27 @@ public sealed class BatchRenderer
             if (notesMidiPath != null)
                 try { File.Delete(notesMidiPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// The song with only the chosen hand's notes (notes without a known hand go by the middle-C
+    /// split, as they are coloured). Both returns the song unchanged.
+    /// </summary>
+    public static MidiSong SelectHands(MidiSong song, ExportHands hands)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        if (hands == ExportHands.Both)
+            return song;
+
+        bool right = hands == ExportHands.RightOnly;
+        return new MidiSong
+        {
+            FilePath = song.FilePath,
+            Notes = song.Notes.Where(n => n.IsRightHand == right).ToList(),
+            DurationSeconds = song.DurationSeconds,
+            SourceType = song.SourceType,
+            SourceVideoPath = song.SourceVideoPath
+        };
     }
 
     /// <summary>

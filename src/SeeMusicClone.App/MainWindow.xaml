@@ -491,6 +491,14 @@
                                           ToolTip="Video quality. Higher quality means bigger files and slower export."/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Hands" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportHandsOptions}"
+                                          SelectedItem="{Binding SelectedExportHands}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="170"
+                                          ToolTip="Export both hands, one hand only, or a separate video for each (file names end in ' - Right hand' / ' - Left hand'). One-hand videos fit the keyboard to that hand, so keys are bigger. Piano sound plays only that hand; the original recording stays whole."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Sound" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox ItemsSource="{Binding ExportSoundOptions}"
                                           SelectedItem="{Binding SelectedExportSound}"

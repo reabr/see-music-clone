@@ -32,6 +32,13 @@ public sealed class BatchRenderOptions
     public bool FitKeyboardToNotes { get; set; } = true;
 
     /// <summary>
+    /// Show both hands, or only one hand's notes (practice videos, and bigger keys in Shorts
+    /// because the keyboard fits that hand's range). A synthesized soundtrack plays only that
+    /// hand too; a recording (<see cref="AudioPath"/>) stays whole.
+    /// </summary>
+    public ExportHands Hands { get; set; } = ExportHands.Both;
+
+    /// <summary>
     /// Optional audio file muxed into the MP4 as its soundtrack, delayed by the title card so it
     /// stays in sync with the notes. Null keeps the video silent.
     /// </summary>
