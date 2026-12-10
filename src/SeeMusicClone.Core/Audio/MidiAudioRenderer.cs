@@ -10,12 +10,22 @@ namespace SeeMusicClone.Core.Audio;
 /// </summary>
 public sealed class MidiAudioRenderer
 {
-    public const int SampleRate = 44100;
+    // Same rate as the exported AAC track, so ffmpeg does not have to resample the piano.
+    public const int SampleRate = 48000;
 
     // Lets sustained notes and reverb ring out after the last MIDI event.
     public const double ReleaseTailSeconds = 2.0;
 
     public const int MaximumPolyphony = 256;
+
+    // Reverb send (MIDI CC 91) given to every channel unless the song sets its own. Piano
+    // SoundFonts are sampled close and dry; MeltySynth's default of 40 still sounds like a small
+    // box, about 60 puts the piano in a room. A song's own CC 91 messages still win.
+    public const int DefaultReverbSend = 60;
+
+    private const int ControlChange = 0xB0;
+    private const int ReverbSendController = 91;
+    private const int ResetAllControllers = 121;
 
     // Synth output level varies a lot between SoundFonts; normalise the peak to this level.
     private const float TargetPeak = 0.89f; // about -1 dBFS
@@ -43,7 +53,7 @@ public sealed class MidiAudioRenderer
         var settings = new SynthesizerSettings(SampleRate) { MaximumPolyphony = MaximumPolyphony };
         var synthesizer = new Synthesizer(soundFont, settings);
         var midiFile = new MeltySynth.MidiFile(midiPath);
-        var sequencer = new MidiFileSequencer(synthesizer);
+        var sequencer = new MidiFileSequencer(synthesizer) { OnSendMessage = CreateReverbHook() };
         sequencer.Play(midiFile, false);
 
         var totalSamples = (int)Math.Ceiling((midiFile.Length.TotalSeconds + ReleaseTailSeconds) * SampleRate);
@@ -60,6 +70,29 @@ public sealed class MidiAudioRenderer
 
         float gain = ComputeNormalizingGain(left, right);
         WriteWav(wavPath, left, right, gain, cancellationToken);
+    }
+
+    /// <summary>
+    /// Passes every MIDI message on, but first gives each channel <see cref="DefaultReverbSend"/>
+    /// when the channel is first used or its controllers are reset. Sending it before the song's
+    /// own message means a CC 91 in the song overrides it.
+    /// </summary>
+    private static MidiFileSequencer.MessageHook CreateReverbHook()
+    {
+        var channelStarted = new bool[16];
+        return (synthesizer, channel, command, data1, data2) =>
+        {
+            if (channel is >= 0 and < 16 && !channelStarted[channel])
+            {
+                channelStarted[channel] = true;
+                synthesizer.ProcessMidiMessage(channel, ControlChange, ReverbSendController, DefaultReverbSend);
+            }
+
+            synthesizer.ProcessMidiMessage(channel, command, data1, data2);
+
+            if (command == ControlChange && data1 == ResetAllControllers)
+                synthesizer.ProcessMidiMessage(channel, ControlChange, ReverbSendController, DefaultReverbSend);
+        };
     }
 
     /// <summary>Gain that brings the loudest sample to <see cref="TargetPeak"/>; 1 for silence.</summary>

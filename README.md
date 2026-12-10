@@ -190,6 +190,11 @@ pick none, the app uses its built-in piano (`SoundFonts\piano.sf2` next to the a
 FreePats Acoustic Grand Piano, CC0). Builds without that file and without a chosen
 SoundFont export MIDI videos silent.
 
+The piano is rendered at 48 kHz with a medium room reverb (reverb send 60), since piano
+SoundFonts are recorded dry. A MIDI file that sets its own reverb (CC 91) keeps it.
+For the most natural sound pick a dedicated piano SoundFont (Salamander, FreePats);
+General MIDI game sets such as `Touhou.sf2` have small, short piano samples.
+
 Note speed is tuned for 1080p and scaled with the frame size, so a 4K video shows the
 same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.
 
