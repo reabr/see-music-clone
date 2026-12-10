@@ -41,6 +41,7 @@ public static class HandAssigner
             Notes = Assign(song.Notes),
             DurationSeconds = song.DurationSeconds,
             SourceType = song.SourceType,
+            SustainPedal = song.SustainPedal,
             SourceVideoPath = song.SourceVideoPath
         };
     }

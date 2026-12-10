@@ -33,7 +33,8 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
     {
         var audio = MonoAudioLoader.Load(filePath, TranskunModel.SampleRate, cancellationToken);
 
-        var notes = TranscribeSamples(audio.Samples, progress, cancellationToken);
+        var events = TranscribeEvents(audio.Samples, progress, cancellationToken);
+        var notes = ToNotes(events);
         progress?.Report(1.0);
 
         return new MidiSong
@@ -41,14 +42,25 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
             FilePath = filePath,
             Notes = notes,
             DurationSeconds = audio.SourceDurationSeconds > 0 ? audio.SourceDurationSeconds : audio.DurationSeconds,
-            SourceType = SongSourceType.Audio
+            SourceType = SongSourceType.Audio,
+            SustainPedal = ToSustainPedal(events)
         };
     }
 
     /// <summary>Transcribes 44.1 kHz mono samples into piano notes (pedal events are dropped).</summary>
     public IReadOnlyList<PianoNote> TranscribeSamples(float[] samples, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
-        var events = TranscribeEvents(samples, progress, cancellationToken);
+        return ToNotes(TranscribeEvents(samples, progress, cancellationToken));
+    }
+
+    /// <summary>The sustain pedal track (pitch -64) as pedal-down spans.</summary>
+    public static IReadOnlyList<PedalSpan> ToSustainPedal(IEnumerable<TranskunEvent> events) =>
+        PedalSpan.Normalize(events
+            .Where(e => e.Pitch == -64)
+            .Select(e => new PedalSpan(e.Start, e.End)));
+
+    private static List<PianoNote> ToNotes(IEnumerable<TranskunEvent> events)
+    {
         return events
             .Where(e => e.Pitch > 0)
             .Select(e => new PianoNote

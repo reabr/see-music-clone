@@ -192,6 +192,9 @@ SoundFont export MIDI videos silent.
 
 The piano is rendered at 48 kHz with a medium room reverb (reverb send 60), since piano
 SoundFonts are recorded dry. A MIDI file that sets its own reverb (CC 91) keeps it.
+The sustain pedal is played too: `Piano – best (Transkun)` detects it in the recording,
+MIDI files keep their own (CC 64), and Save MIDI writes it out, so notes ring on like a
+real pedalled piano instead of stopping as soon as each key lifts.
 For the most natural sound pick a dedicated piano SoundFont (Salamander, FreePats);
 General MIDI game sets such as `Touhou.sf2` have small, short piano samples.
 

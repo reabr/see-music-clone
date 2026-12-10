@@ -227,6 +227,7 @@ public sealed class BatchRenderer
             Notes = song.Notes.Where(n => n.IsRightHand == right).ToList(),
             DurationSeconds = song.DurationSeconds,
             SourceType = song.SourceType,
+            SustainPedal = song.SustainPedal,
             SourceVideoPath = song.SourceVideoPath
         };
     }

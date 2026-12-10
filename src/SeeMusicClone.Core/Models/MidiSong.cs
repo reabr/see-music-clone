@@ -12,6 +12,9 @@ public sealed class MidiSong
 
     public SongSourceType SourceType { get; init; } = SongSourceType.Midi;
 
+    /// <summary>When the sustain pedal is down (from a transcription or the MIDI file's CC 64).</summary>
+    public IReadOnlyList<PedalSpan> SustainPedal { get; init; } = Array.Empty<PedalSpan>();
+
     /// <summary>
     /// The video this song was transcribed from, when it came from one. <see cref="FilePath"/> then
     /// points at the extracted audio, which playback and export use.
@@ -24,6 +27,7 @@ public sealed class MidiSong
         Notes = Notes,
         DurationSeconds = DurationSeconds,
         SourceType = SourceType,
+        SustainPedal = SustainPedal,
         SourceVideoPath = sourceVideoPath
     };
 }

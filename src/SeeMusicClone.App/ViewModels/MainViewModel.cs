@@ -1164,7 +1164,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         if (Song == null) return;
         if (Song.SourceType == SongSourceType.Audio && PlayPianoSound)
-            _playback.LoadNotes(Song.Notes);
+            _playback.LoadNotes(Song.Notes, sustainPedal: Song.SustainPedal);
         else
             _playback.Load(Song.FilePath);
     }

@@ -14,6 +14,23 @@ public sealed class TranskunTranscriberTests
     }
 
     [Fact]
+    public void ToSustainPedal_KeepsOnlySustainTrackAsJoinedSpans()
+    {
+        var events = new[]
+        {
+            new TranskunEvent { Pitch = -64, Start = 0.0, End = 1.0 },
+            new TranskunEvent { Pitch = -64, Start = 0.8, End = 2.0 },
+            new TranskunEvent { Pitch = -67, Start = 3.0, End = 4.0 }, // soft pedal
+            new TranskunEvent { Pitch = 60, Start = 0.1, End = 0.3 }
+        };
+
+        var pedal = Assert.Single(TranskunTranscriber.ToSustainPedal(events));
+
+        Assert.Equal(0.0, pedal.StartTimeSeconds);
+        Assert.Equal(2.0, pedal.EndTimeSeconds);
+    }
+
+    [Fact]
     public void SegmentGeometry_MatchesTranskunMakeFrame()
     {
         Assert.Equal(691, TranskunModel.SegmentFrames);

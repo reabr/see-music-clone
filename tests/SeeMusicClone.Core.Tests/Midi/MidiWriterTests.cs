@@ -1,3 +1,4 @@
+using ControlChangeEvent = Melanchall.DryWetMidi.Core.ControlChangeEvent;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 
@@ -86,6 +87,57 @@ public sealed class MidiWriterTests
         {
             File.Delete(filePath);
         }
+    }
+
+    [Fact]
+    public void Write_RoundTripsSustainPedalThroughMidiLoader()
+    {
+        var filePath = Path.Combine(Path.GetTempPath(), $"see-music-writer-{Guid.NewGuid():N}.mid");
+        var song = new MidiSong
+        {
+            Notes = new[] { NewNote(60, 0.0, 0.2, 90), NewNote(64, 1.0, 0.2, 90) },
+            SustainPedal = new[] { new PedalSpan(0.05, 0.9), new PedalSpan(1.0, 2.5) }
+        };
+
+        try
+        {
+            MidiWriter.Write(song, filePath);
+            var reloaded = MidiLoader.Load(filePath);
+
+            Assert.Equal(2, reloaded.SustainPedal.Count);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.Equal(song.SustainPedal[i].StartTimeSeconds, reloaded.SustainPedal[i].StartTimeSeconds, TimeToleranceSeconds);
+                Assert.Equal(song.SustainPedal[i].EndTimeSeconds, reloaded.SustainPedal[i].EndTimeSeconds, TimeToleranceSeconds);
+            }
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    [Fact]
+    public void Build_WithoutPedal_WritesNoControlChanges()
+    {
+        var midi = MidiWriter.Build(new[] { NewNote(60, 0.0, 1.0, 90) });
+
+        Assert.DoesNotContain(midi.Chunks.OfType<Melanchall.DryWetMidi.Core.TrackChunk>().SelectMany(c => c.Events),
+            e => e is ControlChangeEvent);
+    }
+
+    [Fact]
+    public void PedalSpan_Normalize_JoinsOverlapsAndDropsEmptySpans()
+    {
+        var spans = PedalSpan.Normalize(new[]
+        {
+            new PedalSpan(2.0, 3.0),
+            new PedalSpan(0.0, 1.0),
+            new PedalSpan(0.5, 1.5),
+            new PedalSpan(4.0, 4.0)
+        });
+
+        Assert.Equal(new[] { new PedalSpan(0.0, 1.5), new PedalSpan(2.0, 3.0) }, spans);
     }
 
     private static PianoNote NewNote(int noteNumber, double start, double duration, int velocity) => new()

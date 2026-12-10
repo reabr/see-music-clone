@@ -23,20 +23,27 @@ public static class MidiWriter
     public static void Write(MidiSong song, string filePath, double beatsPerMinute = DefaultBeatsPerMinute)
     {
         ArgumentNullException.ThrowIfNull(song);
-        Write(song.Notes, filePath, beatsPerMinute);
+        Write(song.Notes, filePath, beatsPerMinute, song.SustainPedal);
     }
 
     public static void Write(
         IReadOnlyList<PianoNote> notes,
         string filePath,
-        double beatsPerMinute = DefaultBeatsPerMinute)
+        double beatsPerMinute = DefaultBeatsPerMinute,
+        IReadOnlyList<PedalSpan>? sustainPedal = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        Build(notes, beatsPerMinute).Write(filePath, overwriteFile: true);
+        Build(notes, beatsPerMinute, sustainPedal).Write(filePath, overwriteFile: true);
     }
 
-    /// <summary>The notes as an in-memory MIDI file (used for playback and for writing).</summary>
-    public static MidiFile Build(IReadOnlyList<PianoNote> notes, double beatsPerMinute = DefaultBeatsPerMinute)
+    /// <summary>
+    /// The notes as an in-memory MIDI file (used for playback and for writing). The sustain pedal
+    /// becomes CC 64 down/up messages on every channel a track's notes use.
+    /// </summary>
+    public static MidiFile Build(
+        IReadOnlyList<PianoNote> notes,
+        double beatsPerMinute = DefaultBeatsPerMinute,
+        IReadOnlyList<PedalSpan>? sustainPedal = null)
     {
         ArgumentNullException.ThrowIfNull(notes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(beatsPerMinute);
@@ -52,8 +59,16 @@ public static class MidiWriter
             ? new[] { notes.Where(n => n.IsRightHand), notes.Where(n => !n.IsRightHand) }
             : new[] { notes.AsEnumerable() };
 
+        var pedal = PedalSpan.Normalize(sustainPedal ?? Array.Empty<PedalSpan>());
         var chunks = tracks
-            .Select(trackNotes => ToMidiNotes(trackNotes, tempoMap).ToTrackChunk())
+            .Select(trackNotes =>
+            {
+                var midiNotes = ToMidiNotes(trackNotes, tempoMap);
+                var objects = new List<ITimedObject>(midiNotes);
+                if (midiNotes.Count > 0)
+                    objects.AddRange(ToPedalEvents(pedal, midiNotes.Select(n => n.Channel).Distinct(), tempoMap));
+                return objects.ToTrackChunk();
+            })
             .Where(chunk => chunk.Events.Count > 0)
             .ToArray();
 
@@ -84,6 +99,26 @@ public static class MidiWriter
         }
 
         return midiNotes;
+    }
+
+    private const int SustainController = 64;
+
+    private static IEnumerable<TimedEvent> ToPedalEvents(
+        IReadOnlyList<PedalSpan> pedal, IEnumerable<FourBitNumber> channels, TempoMap tempoMap)
+    {
+        var channelList = channels.ToList();
+        foreach (var span in pedal)
+        {
+            var down = TimeConverter.ConvertFrom(ToMetric(span.StartTimeSeconds), tempoMap);
+            // Normalize joins touching spans, but rounding to ticks could still make a span end on
+            // the tick the next one starts; keep every span at least one tick long.
+            var up = Math.Max(down + 1, TimeConverter.ConvertFrom(ToMetric(span.EndTimeSeconds), tempoMap));
+            foreach (var channel in channelList)
+            {
+                yield return new TimedEvent(new ControlChangeEvent((SevenBitNumber)SustainController, (SevenBitNumber)127) { Channel = channel }, down);
+                yield return new TimedEvent(new ControlChangeEvent((SevenBitNumber)SustainController, (SevenBitNumber)0) { Channel = channel }, up);
+            }
+        }
     }
 
     private static MetricTimeSpan ToMetric(double seconds) =>

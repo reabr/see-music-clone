@@ -53,8 +53,40 @@ public static class MidiLoader
         {
             FilePath = filePath,
             Notes = notes,
-            DurationSeconds = maxEnd + 1.0 // small tail so last note fully falls through
+            DurationSeconds = maxEnd + 1.0, // small tail so last note fully falls through
+            SustainPedal = ReadSustainPedal(midiFile, tempoMap, maxEnd)
         };
+    }
+
+    /// <summary>
+    /// Sustain pedal (CC 64, value 64 or more = down) as spans, so the pedal survives when the
+    /// notes are written out again (one-hand exports, Save MIDI). Percussion channel ignored.
+    /// </summary>
+    private static IReadOnlyList<PedalSpan> ReadSustainPedal(MidiFile midiFile, TempoMap tempoMap, double songEnd)
+    {
+        var changes = midiFile.GetTimedEvents()
+            .Where(e => e.Event is ControlChangeEvent cc && cc.ControlNumber == 64 && cc.Channel != 9)
+            .Select(e => (Seconds: e.TimeAs<MetricTimeSpan>(tempoMap).TotalMicroseconds / 1_000_000.0,
+                          Down: ((ControlChangeEvent)e.Event).ControlValue >= 64))
+            .OrderBy(c => c.Seconds);
+
+        var spans = new List<PedalSpan>();
+        double? downAt = null;
+        foreach (var (seconds, down) in changes)
+        {
+            if (down && downAt == null)
+                downAt = seconds;
+            else if (!down && downAt != null)
+            {
+                spans.Add(new PedalSpan(downAt.Value, seconds));
+                downAt = null;
+            }
+        }
+
+        if (downAt != null && songEnd > downAt.Value)
+            spans.Add(new PedalSpan(downAt.Value, songEnd));
+
+        return PedalSpan.Normalize(spans);
     }
 
     /// <summary>
