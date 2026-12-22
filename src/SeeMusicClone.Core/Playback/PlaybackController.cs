@@ -14,12 +14,26 @@ namespace SeeMusicClone.Core.Playback;
 /// </summary>
 public sealed class PlaybackController : IDisposable
 {
-    private OutputDevice? _outputDevice;
+    private IOutputDevice? _outputDevice;
+    private MeltySynth.SoundFont? _soundFont;
+    private string? _loadedSoundFontPath;
     private Melanchall.DryWetMidi.Multimedia.Playback? _playback;
     private MidiFile? _midiFile;
     private AudioFileReader? _audioReader;
     private WaveOutEvent? _audioOutput;
     private double _speed = 1.0;
+
+    /// <summary>
+    /// SoundFont (.sf2) that plays MIDI songs and transcribed notes; null uses the Windows synth.
+    /// Takes effect at the next <see cref="Load"/> or <see cref="LoadNotes"/>.
+    /// </summary>
+    public string? SoundFontPath { get; set; }
+
+    /// <summary>Why the last load fell back to the Windows synth, or null when it did not.</summary>
+    public string? SoundFontError { get; private set; }
+
+    /// <summary>True when a song is loaded that plays through a synth rather than a recording.</summary>
+    public bool IsSynthesized => _playback != null;
 
     public bool IsPlaying => _playback?.IsRunning == true || _audioOutput?.PlaybackState == PlaybackState.Playing;
 
@@ -73,8 +87,7 @@ public sealed class PlaybackController : IDisposable
             {
                 _midiFile = MidiFile.Read(filePath);
 
-                if (OutputDevice.GetAll().Any())
-                    _outputDevice = OutputDevice.GetByIndex(outputDeviceIndex);
+                _outputDevice = OpenOutputDevice(outputDeviceIndex);
 
                 _playback = _midiFile.GetPlayback(_outputDevice);
                 _playback.Speed = _speed;
@@ -104,8 +117,7 @@ public sealed class PlaybackController : IDisposable
         {
             _midiFile = Midi.MidiWriter.Build(notes, sustainPedal: sustainPedal);
 
-            if (OutputDevice.GetAll().Any())
-                _outputDevice = OutputDevice.GetByIndex(outputDeviceIndex);
+            _outputDevice = OpenOutputDevice(outputDeviceIndex);
 
             _playback = _midiFile.GetPlayback(_outputDevice);
             _playback.Speed = _speed;
@@ -115,6 +127,38 @@ public sealed class PlaybackController : IDisposable
             Stop();
             throw;
         }
+    }
+
+    /// <summary>The SoundFont piano when one is set and works, else the Windows synth, else null.</summary>
+    private IOutputDevice? OpenOutputDevice(int outputDeviceIndex)
+    {
+        if (!string.IsNullOrWhiteSpace(SoundFontPath))
+        {
+            try
+            {
+                return new SoundFontOutputDevice(GetSoundFont(SoundFontPath));
+            }
+            catch (Exception ex)
+            {
+                // A damaged .sf2 or a missing sound card must not stop the song from opening.
+                SoundFontError = ex.Message;
+            }
+        }
+
+        return OutputDevice.GetAll().Any() ? OutputDevice.GetByIndex(outputDeviceIndex) : null;
+    }
+
+    /// <summary>Keeps the last SoundFont loaded, since reading a large .sf2 takes a while.</summary>
+    private MeltySynth.SoundFont GetSoundFont(string path)
+    {
+        if (_soundFont == null || !string.Equals(_loadedSoundFontPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            _soundFont = null;
+            _soundFont = new MeltySynth.SoundFont(path);
+            _loadedSoundFontPath = path;
+        }
+
+        return _soundFont;
     }
 
     public void Play()
@@ -136,7 +180,8 @@ public sealed class PlaybackController : IDisposable
         _playback = null;
         _midiFile = null;
 
-        _outputDevice?.Dispose();
+        SoundFontError = null;
+        (_outputDevice as IDisposable)?.Dispose();
         _outputDevice = null;
 
         _audioOutput?.Stop();

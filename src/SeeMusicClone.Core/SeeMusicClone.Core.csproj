@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SeeMusicClone.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Melanchall.DryWetMidi" />
     <PackageReference Include="MeltySynth" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />

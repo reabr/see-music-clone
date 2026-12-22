@@ -29,7 +29,7 @@ YouTube-ready MP4 videos with sound.
 - Audio sync offset control for fine-tuning visual alignment
 - Export the current song to MP4; songs transcribed from audio or video keep their original sound in the MP4
 - MIDI exports get a piano soundtrack synthesized from a SoundFont (`.sf2`) you choose
-- `Piano sound`: songs opened from audio or video can be heard as the detected notes played on piano instead of the original recording (Windows MIDI synth in the app, speed slider works; exports use the chosen SoundFont)
+- `Piano sound`: songs opened from audio or video can be heard as the detected notes played on piano instead of the original recording (speed slider works; the app and exports use the same SoundFont)
 - Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
 - Songs opened from a video can show that video picture-in-picture in the export
 - Cancel any export; progress shows an estimate of the time left
@@ -189,6 +189,9 @@ MIDI songs have no recording, so the exporter synthesizes one with
 pick none, the app uses its built-in piano (`SoundFonts\piano.sf2` next to the app, the
 FreePats Acoustic Grand Piano, CC0). Builds without that file and without a chosen
 SoundFont export MIDI videos silent.
+
+Playback in the app uses the same SoundFont, so what you hear is what you export. Without a
+SoundFont (or if it cannot be loaded) the app plays the basic Windows MIDI synth.
 
 The piano is rendered at 48 kHz with a medium room reverb (reverb send 60), since piano
 SoundFonts are recorded dry. A MIDI file that sets its own reverb (CC 91) keeps it.

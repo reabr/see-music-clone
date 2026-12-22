@@ -635,7 +635,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool CanShowSourceVideo => Song?.SourceVideoPath != null && !IsExporting;
 
     private string? _soundFontPath;
-    /// <summary>SoundFont used to give MIDI exports sound. Null keeps MIDI exports silent.</summary>
+    /// <summary>SoundFont chosen for piano sound, live and in exports. Null uses the built-in piano, if any.</summary>
     public string? SoundFontPath
     {
         get => _soundFontPath;
@@ -646,6 +646,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(SoundFontButtonText));
                 OnPropertyChanged(nameof(SoundFontToolTip));
                 SaveUserSettings();
+                // Swap the piano of the open song right away; a recording is not affected.
+                if (_playback.IsSynthesized)
+                    SwitchPlaybackSource();
             }
         }
     }
@@ -662,10 +665,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         : HasSoundFont ? "Piano Sound: built-in piano" : "Piano Sound: none";
 
     public string SoundFontToolTip => HasChosenSoundFont
-        ? $"Exports with piano sound (MIDI songs, or Sound = Piano) use this SoundFont:\n{SoundFontPath}\nClick to change."
+        ? $"Piano sound, in the app and in exports, uses this SoundFont:\n{SoundFontPath}\nClick to change."
         : HasSoundFont
-            ? "Exports with piano sound (MIDI songs, or Sound = Piano) use the piano SoundFont that comes with the app. Click to choose your own .sf2."
-            : "Choose a piano SoundFont (.sf2) for exports with piano sound. Without one, MIDI exports are silent.";
+            ? "Piano sound, in the app and in exports, uses the piano SoundFont that comes with the app. Click to choose your own .sf2."
+            : "Choose a piano SoundFont (.sf2) for better piano sound. Without one, the app plays the basic Windows synth and MIDI exports are silent.";
 
     public IReadOnlyList<ExportSoundOption> ExportSoundOptions { get; } = new[]
     {
@@ -1153,6 +1156,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         SetCurrentTime(0);
         StatusText = $"Loaded {song.FileName} — {song.Notes.Count} notes, {song.DurationSeconds:0.0}s";
+        if (_playback.SoundFontError is { } soundFontError)
+            StatusText += $" (piano SoundFont failed, using the Windows synth: {soundFontError})";
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(song.Notes);
         RaiseScoreChanged();
@@ -1163,6 +1168,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private void LoadPlayback()
     {
         if (Song == null) return;
+        _playback.SoundFontPath = EffectiveSoundFontPath;
         if (Song.SourceType == SongSourceType.Audio && PlayPianoSound)
             _playback.LoadNotes(Song.Notes, sustainPedal: Song.SustainPedal);
         else
@@ -1281,7 +1287,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         var dialog = new OpenFileDialog
         {
             Filter = "SoundFont (*.sf2)|*.sf2|All files (*.*)|*.*",
-            Title = "Choose a piano SoundFont for exports"
+            Title = "Choose a piano SoundFont"
         };
         if (HasChosenSoundFont)
             dialog.InitialDirectory = Path.GetDirectoryName(SoundFontPath);
@@ -1289,7 +1295,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (dialog.ShowDialog() == true)
         {
             SoundFontPath = dialog.FileName;
-            StatusText = $"Piano sound in exports will use {Path.GetFileName(dialog.FileName)}.";
+            StatusText = _playback.SoundFontError is { } error
+                ? $"Could not play {Path.GetFileName(dialog.FileName)}, using the Windows synth: {error}"
+                : $"Piano sound will use {Path.GetFileName(dialog.FileName)}.";
         }
     }
 
