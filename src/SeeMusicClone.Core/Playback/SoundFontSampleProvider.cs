@@ -28,6 +28,10 @@ internal sealed class SoundFontSampleProvider : ISampleProvider
     private const float LimiterCeiling = 0.95f;
     private const float LimiterReleaseSeconds = 0.5f;
 
+    // Piano SoundFonts are quiet at MeltySynth's default of 0.5 (a normal note peaks near 0.1).
+    // Exports are normalised afterwards; live sound starts louder and leans on the limiter.
+    private const float MasterVolume = 1f;
+
     private readonly record struct Message(double Time, int Channel, int Command, int Data1, int Data2);
 
     private readonly Synthesizer _synthesizer;
@@ -48,7 +52,7 @@ internal sealed class SoundFontSampleProvider : ISampleProvider
         {
             MaximumPolyphony = MidiAudioRenderer.MaximumPolyphony
         };
-        _synthesizer = new Synthesizer(soundFont, settings);
+        _synthesizer = new Synthesizer(soundFont, settings) { MasterVolume = MasterVolume };
         _clock = clock ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         _limiterRelease = 1f / (LimiterReleaseSeconds * MidiAudioRenderer.SampleRate);
         WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(MidiAudioRenderer.SampleRate, 2);

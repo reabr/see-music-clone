@@ -187,7 +187,7 @@ MIDI songs have no recording, so the exporter synthesizes one with
 `Piano Sound` (or the `Piano sound` field in Batch Render). Any General MIDI or piano
 `.sf2` works, for example GeneralUser GS or a Salamander Grand Piano SoundFont. When you
 pick none, the app uses its built-in piano (`SoundFonts\piano.sf2` next to the app, the
-FreePats Acoustic Grand Piano, CC0). Builds without that file and without a chosen
+FreePats Upright Piano KW, CC0). Builds without that file and without a chosen
 SoundFont export MIDI videos silent.
 
 Playback in the app uses the same SoundFont, so what you hear is what you export. Without a
