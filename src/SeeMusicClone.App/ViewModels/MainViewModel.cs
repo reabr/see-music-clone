@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using SeeMusicClone.App.Services;
 using SeeMusicClone.Core.Batch;
+using SeeMusicClone.Core.Analysis;
 using SeeMusicClone.Core.Audio;
 using SeeMusicClone.Core.Audio.Transcription;
 using SeeMusicClone.Core.Media;
@@ -716,6 +717,30 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         new ExportHandsOption("Left hand only", new[] { ExportHands.LeftOnly }),
         new ExportHandsOption("All 3 (both, right, left)", new[] { ExportHands.Both, ExportHands.RightOnly, ExportHands.LeftOnly })
     };
+
+    public IReadOnlyList<ExportClipOption> ExportClipOptions { get; } = new[]
+    {
+        new ExportClipOption("Full song", null),
+        new ExportClipOption("Best 30 s clip", 30),
+        new ExportClipOption("Best 60 s clip", 60),
+        new ExportClipOption("Best 90 s clip", 90)
+    };
+
+    private ExportClipOption? _selectedExportClip;
+
+    /// <summary>
+    /// Export the whole song, or only the section the clip finder picks as the most interesting
+    /// of the chosen length (dense chords, both hands, little silence).
+    /// </summary>
+    public ExportClipOption SelectedExportClip
+    {
+        get => _selectedExportClip ??= ExportClipOptions[0];
+        set
+        {
+            if (SetField(ref _selectedExportClip, value ?? ExportClipOptions[0]))
+                SaveUserSettings();
+        }
+    }
 
     private ExportHandsOption? _selectedExportHands;
     /// <summary>Export both hands, one hand only, or a separate video for each.</summary>
@@ -1434,6 +1459,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 : null
         };
 
+        ShortsClip? clip = null;
+        if (SelectedExportClip.TargetSeconds is { } targetSeconds)
+        {
+            clip = ShortsClipFinder.Find(songToExport, targetSeconds);
+            options.ClipStartSeconds = clip.StartSeconds;
+            options.ClipLengthSeconds = clip.DurationSeconds;
+        }
+
         var progress = new Progress<BatchRenderProgress>(p =>
         {
             if (_exportCts?.IsCancellationRequested == true)
@@ -1469,9 +1502,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 exported.Add(Path.GetFileName(outputPath));
             }
 
+            var clipNote = clip is { DurationSeconds: > 0 } c
+                ? $" (clip {FormatTime(c.StartSeconds)}–{FormatTime(c.EndSeconds)})"
+                : string.Empty;
             StatusText = exported.Count == 0
                 ? "Nothing exported: the song has no notes for that hand."
-                : $"Exported {string.Join(", ", exported)}";
+                : $"Exported {string.Join(", ", exported)}{clipNote}";
         }
         catch (OperationCanceledException)
         {
@@ -1736,6 +1772,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedExportHands != null)
                 _selectedExportHands = savedExportHands;
 
+            var savedExportClip = ExportClipOptions.FirstOrDefault(o => o.DisplayName == settings?.ExportClip);
+            if (savedExportClip != null)
+                _selectedExportClip = savedExportClip;
+
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
 
@@ -1807,6 +1847,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 PlayPianoSound = PlayPianoSound,
                 ExportSound = SelectedExportSound.DisplayName,
                 ExportHands = SelectedExportHands.DisplayName,
+                ExportClip = SelectedExportClip.DisplayName,
                 AudiverisPath = _audiverisPath,
                 ShowNoteLabels = ShowNoteLabels,
                 ShowEffects = ShowEffects,
@@ -1895,6 +1936,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? ExportSound { get; set; }
 
         public string? ExportHands { get; set; }
+
+        public string? ExportClip { get; set; }
 
         public string? AudiverisPath { get; set; }
 

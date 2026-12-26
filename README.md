@@ -40,6 +40,7 @@ YouTube-ready MP4 videos with sound.
   difficulty rating (1-10, Beginner to Expert) with note count, range and speed
 - Export sound choice for recordings: keep the original audio, or play the notes on a piano SoundFont
 - Hand-separate exports: right hand only, left hand only, or all three videos in one go
+- Auto clip for Shorts: export only the best 30, 60 or 90 seconds (dense chords, both hands, little silence)
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
@@ -92,6 +93,9 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
    (`song.mp4`, `song - Right hand.mp4`, `song - Left hand.mp4`). One-hand videos fit the
    keyboard to that hand, so keys are bigger (good for Shorts); with piano sound only that
    hand is heard, the original recording stays whole.
+   `Clip` exports only the most interesting 30, 60 or 90 seconds of the song (dense chords,
+   both hands playing, little silence), starting a second before its first note; the
+   recording, source video and synthesized piano are trimmed to the same section.
    Click `Cancel Export` to stop; the unfinished file is deleted.
 10. Click `Batch Render` to export every MIDI file in a folder.
 

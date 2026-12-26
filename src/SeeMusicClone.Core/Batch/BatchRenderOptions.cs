@@ -75,6 +75,16 @@ public sealed class BatchRenderOptions
     /// <summary>Optional text such as a channel name, drawn in the top-right corner.</summary>
     public string? WatermarkText { get; set; }
 
+    /// <summary>
+    /// Start of a section to export instead of the whole song (see ShortsClipFinder). Notes and
+    /// synthesized audio are cut to [ClipStartSeconds, + ClipLengthSeconds]; a recording and the
+    /// source video are trimmed at that point. Ignored when ClipLengthSeconds is 0 or less.
+    /// </summary>
+    public double ClipStartSeconds { get; set; }
+
+    /// <summary>Length of the exported section in seconds; 0 or less exports the whole song.</summary>
+    public double ClipLengthSeconds { get; set; }
+
     /// <summary>x264 constant rate factor: lower is sharper and bigger. 18 is visually lossless.</summary>
     public int Crf { get; set; } = 20;
 

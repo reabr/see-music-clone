@@ -491,6 +491,14 @@
                                           ToolTip="Video quality. Higher quality means bigger files and slower export."/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Clip" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportClipOptions}"
+                                          SelectedItem="{Binding SelectedExportClip}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="150"
+                                          ToolTip="Export the whole song, or only the best section of the chosen length: dense chords, both hands playing, little silence. Picked to fill a YouTube Short, Reel or TikTok."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Hands" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox ItemsSource="{Binding ExportHandsOptions}"
                                           SelectedItem="{Binding SelectedExportHands}"

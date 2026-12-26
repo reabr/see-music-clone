@@ -155,6 +155,10 @@ public sealed class BatchRenderer
         IProgress<BatchRenderProgress> progress,
         CancellationToken cancellationToken)
     {
+        bool clipped = options.ClipLengthSeconds > 0;
+        if (clipped)
+            song = ClipSong(song, options.ClipStartSeconds, options.ClipLengthSeconds);
+
         bool oneHand = options.Hands != ExportHands.Both;
         if (oneHand)
         {
@@ -188,7 +192,7 @@ public sealed class BatchRenderer
         try
         {
             var midiPath = song.FilePath;
-            if (!IsMidiFile(song) || oneHand)
+            if (!IsMidiFile(song) || oneHand || clipped)
             {
                 // No MIDI file behind the song (e.g. transcribed audio), or only one hand's notes
                 // should sound: write the notes to one.
@@ -208,6 +212,65 @@ public sealed class BatchRenderer
             if (notesMidiPath != null)
                 try { File.Delete(notesMidiPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// The song cropped to [startSeconds, startSeconds + lengthSeconds] and shifted so the
+    /// section starts at 0: notes and sustain pedal crossing the edges are shortened.
+    /// </summary>
+    public static MidiSong ClipSong(MidiSong song, double startSeconds, double lengthSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        if (lengthSeconds <= 0)
+            return song;
+
+        double start = Math.Max(0, startSeconds);
+        double end = start + lengthSeconds;
+
+        var notes = new List<PianoNote>();
+        foreach (var note in song.Notes)
+        {
+            double s = Math.Max(note.StartTimeSeconds, start);
+            double e = Math.Min(note.EndTimeSeconds, end);
+            if (e <= s)
+                continue;
+
+            notes.Add(new PianoNote
+            {
+                NoteNumber = note.NoteNumber,
+                StartTimeSeconds = s - start,
+                DurationSeconds = e - s,
+                Velocity = note.Velocity,
+                Channel = note.Channel,
+                Hand = note.Hand
+            });
+        }
+
+        var pedal = PedalSpan.Normalize(song.SustainPedal
+            .Select(p =>
+            {
+                double s = Math.Max(p.StartTimeSeconds, start);
+                double e = Math.Min(p.EndTimeSeconds, end);
+                return e > s ? new PedalSpan(s - start, e - start) : null;
+            })
+            .Where(p => p != null)
+            .Select(p => p!));
+
+        double sourceDuration = Math.Max(song.DurationSeconds,
+            song.Notes.Count > 0 ? song.Notes.Max(n => n.EndTimeSeconds) : 0);
+        double duration = sourceDuration > start
+            ? Math.Min(lengthSeconds, sourceDuration - start)
+            : lengthSeconds;
+
+        return new MidiSong
+        {
+            FilePath = song.FilePath,
+            Notes = notes,
+            DurationSeconds = duration,
+            SourceType = song.SourceType,
+            SustainPedal = pedal,
+            SourceVideoPath = song.SourceVideoPath
+        };
     }
 
     /// <summary>
@@ -493,14 +556,19 @@ public sealed class BatchRenderer
         int audioInput = -1;
         int overlayInput = -1;
 
+        bool clip = options.ClipLengthSeconds > 0;
         if (hasAudio)
         {
+            if (clip)
+                args.AddRange(new[] { "-ss", Fmt(options.ClipStartSeconds), "-t", Fmt(options.ClipLengthSeconds) });
             args.AddRange(new[] { "-i", audioPath! });
             audioInput = nextInput++;
         }
 
         if (hasOverlay)
         {
+            if (clip)
+                args.AddRange(new[] { "-ss", Fmt(options.ClipStartSeconds), "-t", Fmt(options.ClipLengthSeconds) });
             args.AddRange(new[] { "-i", options.OverlayVideoPath! });
             overlayInput = nextInput++;
         }
@@ -543,6 +611,8 @@ public sealed class BatchRenderer
         });
         return args;
     }
+
+    private static string Fmt(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Picture-in-picture of the source video in the top-right corner, above the falling notes.
