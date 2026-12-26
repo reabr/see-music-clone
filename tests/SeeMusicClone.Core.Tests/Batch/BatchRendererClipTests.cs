@@ -70,7 +70,7 @@ public sealed class BatchRendererClipTests
             ClipLengthSeconds = 60
         };
 
-        var args = BatchRenderer.BuildFfmpegArguments(options, "out.mp4", "song.wav", titleFrameCount: 0);
+        var args = BatchRenderer.BuildFfmpegArguments(options, "out.mp4", "song.wav", titleFrameCount: 0, trimAudioToClip: true);
 
         int audioInput = args.ToList().IndexOf("song.wav");
         Assert.Equal("-i", args[audioInput - 1]);
@@ -78,6 +78,22 @@ public sealed class BatchRendererClipTests
         Assert.Equal("12.5", args[audioInput - 4]);
         Assert.Equal("-t", args[audioInput - 3]);
         Assert.Equal("60", args[audioInput - 2]);
+    }
+
+    [Fact]
+    public void BuildFfmpegArguments_WithClipAndSynthesizedAudio_DoesNotTrimAudio()
+    {
+        var options = new BatchRenderOptions
+        {
+            Fps = 30,
+            ClipStartSeconds = 12.5,
+            ClipLengthSeconds = 60
+        };
+
+        var args = BatchRenderer.BuildFfmpegArguments(options, "out.mp4", "synth.wav", titleFrameCount: 0);
+
+        Assert.DoesNotContain("-ss", args);
+        Assert.DoesNotContain("-t", args);
     }
 
     [Fact]

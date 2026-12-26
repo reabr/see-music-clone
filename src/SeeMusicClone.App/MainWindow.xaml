@@ -497,6 +497,9 @@
                                           DisplayMemberPath="DisplayName"
                                           Width="150"
                                           ToolTip="Export the whole song, or only the best section of the chosen length: dense chords, both hands playing, little silence. Picked to fill a YouTube Short, Reel or TikTok."/>
+                                <TextBlock Text="{Binding ClipPreviewText}"
+                                           Style="{StaticResource MutedText}"
+                                           Margin="0,2,0,0"/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Hands" Style="{StaticResource FieldLabel}"/>

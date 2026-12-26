@@ -65,6 +65,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(CanShowSourceVideo));
                 OnPropertyChanged(nameof(CanPlayPianoSound));
                 OnPropertyChanged(nameof(CanChooseExportSound));
+                OnPropertyChanged(nameof(ClipPreviewText));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -738,7 +739,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set
         {
             if (SetField(ref _selectedExportClip, value ?? ExportClipOptions[0]))
+            {
+                OnPropertyChanged(nameof(ClipPreviewText));
                 SaveUserSettings();
+            }
+        }
+    }
+
+    /// <summary>Which part of the current song the chosen clip option will export.</summary>
+    public string ClipPreviewText
+    {
+        get
+        {
+            if (Song is not { Notes.Count: > 0 } song)
+                return SelectedExportClip.TargetSeconds == null ? string.Empty : "Open a song to find its best clip.";
+            if (SelectedExportClip.TargetSeconds is not { } target)
+                return $"Whole song ({FormatTime(song.DurationSeconds)})";
+
+            var clip = ShortsClipFinder.Find(song, target);
+            return clip.DurationSeconds <= 0
+                ? string.Empty
+                : $"Exports {FormatTime(clip.StartSeconds)}–{FormatTime(clip.EndSeconds)} of {FormatTime(song.DurationSeconds)}";
         }
     }
 

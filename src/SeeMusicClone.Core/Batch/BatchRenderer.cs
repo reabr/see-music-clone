@@ -173,7 +173,8 @@ public sealed class BatchRenderer
         {
             return await RenderVideoAsync(
                 song, outputPath, options.AudioPath, extraSeconds: 0,
-                fileIndex, totalFiles, options, progress, cancellationToken);
+                fileIndex, totalFiles, options, progress, cancellationToken,
+                trimAudioToClip: !string.IsNullOrWhiteSpace(options.AudioPath));
         }
 
         // MIDI songs have no recording, and transcribed songs can ask for piano instead of the
@@ -204,7 +205,8 @@ public sealed class BatchRenderer
             _midiAudioRenderer.RenderToWav(midiPath, options.SoundFontPath!, wavPath, cancellationToken);
             return await RenderVideoAsync(
                 song, outputPath, wavPath, extraSeconds: MidiAudioRenderer.ReleaseTailSeconds,
-                fileIndex, totalFiles, options, progress, cancellationToken);
+                fileIndex, totalFiles, options, progress, cancellationToken,
+                trimAudioToClip: false);
         }
         finally
         {
@@ -327,7 +329,8 @@ public sealed class BatchRenderer
         int totalFiles,
         BatchRenderOptions options,
         IProgress<BatchRenderProgress> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool trimAudioToClip)
     {
         using var renderer = new FrameRenderer(options.Width, options.Height)
         {
@@ -367,7 +370,7 @@ public sealed class BatchRenderer
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        foreach (var arg in BuildFfmpegArguments(options, outputPath, audioPath, titleFrameCount))
+        foreach (var arg in BuildFfmpegArguments(options, outputPath, audioPath, titleFrameCount, trimAudioToClip))
             psi.ArgumentList.Add(arg);
 
         Process process;
@@ -535,11 +538,17 @@ public sealed class BatchRenderer
         }
     }
 
+    /// <summary>
+    /// ffmpeg arguments. <paramref name="trimAudioToClip"/> trims the audio input to the clip: true
+    /// for a recording (which still starts at the song start), false for synthesized audio that
+    /// was already rendered from the clipped notes. The source-video overlay is always trimmed.
+    /// </summary>
     public static IReadOnlyList<string> BuildFfmpegArguments(
         BatchRenderOptions options,
         string outputPath,
         string? audioPath,
-        int titleFrameCount)
+        int titleFrameCount,
+        bool trimAudioToClip = false)
     {
         var fps = options.Fps.ToString(CultureInfo.InvariantCulture);
         var args = new List<string>
@@ -559,7 +568,7 @@ public sealed class BatchRenderer
         bool clip = options.ClipLengthSeconds > 0;
         if (hasAudio)
         {
-            if (clip)
+            if (clip && trimAudioToClip)
                 args.AddRange(new[] { "-ss", Fmt(options.ClipStartSeconds), "-t", Fmt(options.ClipLengthSeconds) });
             args.AddRange(new[] { "-i", audioPath! });
             audioInput = nextInput++;
