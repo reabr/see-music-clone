@@ -19,10 +19,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -52,7 +52,7 @@ jobs:
       - name: Check models are included
         shell: pwsh
         run: |
-          foreach ($f in 'SeeMusicClone.App.exe', 'Models/transkun_backbone.onnx', 'Models/transkun_heads.onnx') {
+          foreach ($f in 'SeeMusicClone.App.exe', 'DirectML.dll', 'Models/transkun_backbone.onnx', 'Models/transkun_heads.onnx') {
             if (-not (Test-Path "publish/$f")) { throw "Missing $f in publish output" }
           }
 
@@ -80,7 +80,7 @@ jobs:
         run: Move-Item publish-single/SeeMusicClone.App.exe "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.exe"
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SeeMusicClone-${{ steps.version.outputs.version }}-win-x64
           path: |
