@@ -13,6 +13,8 @@ MIDI file, transcribe a piano recording or video into notes, or read printed she
 then play it with synchronized falling notes, save the result as a MIDI file, and export
 YouTube-ready MP4 videos with sound.
 
+![See Music Clone playing a MIDI file with falling notes](docs/screenshot.png)
+
 ## Features
 
 - 88-key piano keyboard with live note highlighting
