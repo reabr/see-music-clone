@@ -14,6 +14,14 @@ public sealed class TranskunTranscriberTests
     }
 
     [Fact]
+    public void Model_CpuOnly_DoesNotUseDirectMl()
+    {
+        using var model = new TranskunModel(useDirectMl: false);
+
+        Assert.False(model.IsUsingDirectMl);
+    }
+
+    [Fact]
     public void ToSustainPedal_KeepsOnlySustainTrackAsJoinedSpans()
     {
         var events = new[]

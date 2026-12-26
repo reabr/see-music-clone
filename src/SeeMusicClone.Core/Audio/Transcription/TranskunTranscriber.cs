@@ -21,11 +21,19 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
 
     private readonly object _modelLock = new();
     private readonly string? _modelFolder;
+    private readonly bool _useDirectMl;
     private TranskunModel? _model;
 
-    public TranskunTranscriber(string? modelFolder = null) => _modelFolder = modelFolder;
+    public TranskunTranscriber(string? modelFolder = null, bool useDirectMl = true)
+    {
+        _modelFolder = modelFolder;
+        _useDirectMl = useDirectMl;
+    }
 
     public string DisplayName => "Piano – best (Transkun)";
+
+    /// <summary>Whether the GPU (DirectML) execution provider is requested; ignored if unavailable.</summary>
+    public bool UseDirectMl => _useDirectMl;
 
     public bool SupportsPolyphony => true;
 
@@ -78,7 +86,7 @@ public sealed class TranskunTranscriber : ITranscriptionEngine, IDisposable
     {
         lock (_modelLock)
         {
-            _model ??= new TranskunModel(_modelFolder);
+            _model ??= new TranskunModel(_modelFolder, _useDirectMl);
             // First report only once the model is loaded, so time-left estimates measure the
             // steady per-segment work and not the one-off load.
             progress?.Report(0.05);

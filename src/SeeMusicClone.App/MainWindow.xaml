@@ -562,6 +562,11 @@
                                           Margin="0,4,20,4"
                                           ToolTip="Remove overtone ghost notes (quiet notes an octave or octave + fifth above a louder note). Re-open the file to apply."/>
                             </WrapPanel>
+                            <CheckBox Content="Use GPU (DirectML) for Transkun"
+                                      IsChecked="{Binding UseGpuTranscription}"
+                                      IsEnabled="{Binding CanSelectTranscriptionMode}"
+                                      Margin="0,8,0,0"
+                                      ToolTip="Runs the Piano – best (Transkun) model on the graphics card. Falls back to the CPU when no compatible GPU is found. Applies the next time a song is analyzed."/>
                         </StackPanel>
                     </TabItem>
 

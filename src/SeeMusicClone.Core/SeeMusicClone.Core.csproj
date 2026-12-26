@@ -11,9 +11,18 @@
   <ItemGroup>
     <PackageReference Include="Melanchall.DryWetMidi" />
     <PackageReference Include="MeltySynth" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
     <PackageReference Include="NAudio" />
     <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DirectML 1.15 from the NuGet package, next to the exe so ONNX Runtime does not pick up the
+         older DirectML.dll Windows ships (1.8), which lacks ops the current GPU provider uses.
+         The package only copies it for projects with PlatformTarget x64; this app is AnyCPU. -->
+    <Content Include="$(Microsoft_AI_DirectML_Bin_Dir_Windows_x64)\DirectML.dll"
+             Condition="Exists('$(Microsoft_AI_DirectML_Bin_Dir_Windows_x64)\DirectML.dll')"
+             Link="DirectML.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

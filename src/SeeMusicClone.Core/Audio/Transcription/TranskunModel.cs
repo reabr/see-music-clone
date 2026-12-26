@@ -42,7 +42,7 @@ public sealed class TranskunModel : IDisposable
     private readonly InferenceSession _backbone;
     private readonly InferenceSession _heads;
 
-    public TranskunModel(string? modelFolder = null)
+    public TranskunModel(string? modelFolder = null, bool useDirectMl = true)
     {
         modelFolder ??= DefaultModelFolder;
         var backbonePath = Path.Combine(modelFolder, BackboneFileName);
@@ -51,15 +51,46 @@ public sealed class TranskunModel : IDisposable
             throw new FileNotFoundException(
                 $"The Transkun model files are missing from {modelFolder}. Reinstall the app.", backbonePath);
 
-        var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-        _backbone = new InferenceSession(backbonePath, options);
+        if (useDirectMl)
+        {
+            try
+            {
+                (_backbone, _heads) = CreateSessions(backbonePath, headsPath, useGpu: true);
+                IsUsingDirectMl = true;
+                return;
+            }
+            catch
+            {
+                // No compatible GPU, an old driver or a GPU op that fails to initialise: run on the CPU.
+            }
+        }
+
+        (_backbone, _heads) = CreateSessions(backbonePath, headsPath, useGpu: false);
+    }
+
+    /// <summary>True when the sessions were created on the DirectML (GPU) execution provider.</summary>
+    public bool IsUsingDirectMl { get; }
+
+    private static (InferenceSession Backbone, InferenceSession Heads) CreateSessions(
+        string backbonePath, string headsPath, bool useGpu)
+    {
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+        if (useGpu)
+        {
+            // Both providers are needed: without the CPU provider an op DirectML does not handle
+            // (Softmax, scalar broadcasts, DFT) fails session creation instead of falling back.
+            options.AppendExecutionProvider_CPU(1);
+            options.AppendExecutionProvider_DML(0);
+        }
+
+        var backbone = new InferenceSession(backbonePath, options);
         try
         {
-            _heads = new InferenceSession(headsPath, options);
+            return (backbone, new InferenceSession(headsPath, options));
         }
         catch
         {
-            _backbone.Dispose();
+            backbone.Dispose();
             throw;
         }
     }

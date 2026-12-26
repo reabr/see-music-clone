@@ -36,7 +36,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly AudioNoteDetector _audioNoteDetector = new();
     private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly AudioFileTranscriber _melodyTranscriber = new();
-    private readonly TranskunTranscriber _transkunTranscriber = new();
+    private TranskunTranscriber? _transkunTranscriber;
     private readonly DispatcherTimer _uiTimer;
     private bool _isLoadingSettings;
     private CancellationTokenSource? _audioTranscriptionCts;
@@ -440,6 +440,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set
         {
             if (SetField(ref _minimumNoteLengthMs, value))
+                SaveUserSettings();
+        }
+    }
+
+    private bool _useGpuTranscription = true;
+
+    /// <summary>
+    /// Runs the Transkun piano model on the GPU through DirectML when a compatible adapter exists;
+    /// otherwise (or when off) it runs on the CPU. Applied the next time a song is analyzed.
+    /// </summary>
+    public bool UseGpuTranscription
+    {
+        get => _useGpuTranscription;
+        set
+        {
+            if (SetField(ref _useGpuTranscription, value))
                 SaveUserSettings();
         }
     }
@@ -1523,7 +1539,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return _melodyTranscriber;
 
         if (SelectedTranscriptionMode.Mode == TranscriptionMode.PianoTranskun)
+        {
+            if (_transkunTranscriber == null || _transkunTranscriber.UseDirectMl != UseGpuTranscription)
+            {
+                _transkunTranscriber?.Dispose();
+                _transkunTranscriber = new TranskunTranscriber(useDirectMl: UseGpuTranscription);
+            }
             return _transkunTranscriber;
+        }
 
         var piano = _pianoTranscriber ??= new BasicPitchTranscriber();
         piano.Options = piano.Options with
@@ -1545,7 +1568,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.CaptureStopped -= OnAudioCaptureStopped;
         _audioNoteDetector.Dispose();
         _pianoTranscriber?.Dispose();
-        _transkunTranscriber.Dispose();
+        _transkunTranscriber?.Dispose();
         _playback.Dispose();
         MediaAudioExtractor.DeleteExtractedAudio(_tempSongFilePath);
         _tempSongFilePath = null;
@@ -1746,6 +1769,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 FrameThreshold = Math.Clamp(savedFrameThreshold, 0.05, 1.0);
             if (settings?.CleanUpPianoNotes is { } savedCleanUp)
                 CleanUpPianoNotes = savedCleanUp;
+            if (settings?.UseGpuTranscription is { } savedUseGpu)
+                _useGpuTranscription = savedUseGpu;
 
             if (settings?.MinimumNoteLengthMs is { } savedMinimumNoteLengthMs)
                 MinimumNoteLengthMs = Math.Clamp(savedMinimumNoteLengthMs, 0, 400);
@@ -1793,7 +1818,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnsetThreshold = OnsetThreshold,
                 FrameThreshold = FrameThreshold,
                 MinimumNoteLengthMs = MinimumNoteLengthMs,
-                CleanUpPianoNotes = CleanUpPianoNotes
+                CleanUpPianoNotes = CleanUpPianoNotes,
+                UseGpuTranscription = UseGpuTranscription
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -1897,5 +1923,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public double? MinimumNoteLengthMs { get; set; }
 
         public bool? CleanUpPianoNotes { get; set; }
+
+        public bool? UseGpuTranscription { get; set; }
     }
 }

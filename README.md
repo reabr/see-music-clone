@@ -106,7 +106,9 @@ sheet music it found the notes with F1 0.99, against 0.92 for `Piano (chords)`, 
 melody notes the general model drops. It is built in and needs no setup: the network runs
 through ONNX Runtime and the note decoding is a C# port of Transkun's own, giving the same notes
 as the Python package (checked note for note on a 100 s recording). Analysis takes about half
-the song's length on a typical CPU.
+the song's length on a typical CPU. `Use GPU (DirectML) for Transkun` in the Transcription tab
+(on by default) runs the network on the graphics card when DirectML finds a compatible GPU and
+falls back to the CPU otherwise.
 
 `Piano (chords)` runs Spotify's Basic Pitch neural model, embedded in the app. It is
 polyphonic, so several notes sounding at once are transcribed separately, and it
