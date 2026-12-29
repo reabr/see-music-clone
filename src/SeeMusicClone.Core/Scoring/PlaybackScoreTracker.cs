@@ -3,8 +3,8 @@ using SeeMusicClone.Core.Models;
 namespace SeeMusicClone.Core.Scoring;
 
 /// <summary>
-/// Tracks, per note, whether a live player hit it (a detected pitch onset matched it
-/// within tolerance) or missed it (its window passed with no match ever registered).
+/// Tracks, per note, whether a live player hit it (a played note matched it within
+/// tolerance) or missed it (its window passed with no match ever registered).
 /// </summary>
 public sealed class PlaybackScoreTracker
 {
@@ -35,6 +35,34 @@ public sealed class PlaybackScoreTracker
         }
     }
 
+    /// <summary>
+    /// Finds the closest not-yet-hit score note with this pitch sounding around
+    /// <paramref name="hitTimeSeconds"/> and marks it hit. Returns null when the score has no
+    /// such pending note within tolerance. Used by both the microphone and the MIDI keyboard,
+    /// so a chord played on a keyboard is matched one note at a time.
+    /// </summary>
+    public NoteMatch? MatchNote(int noteNumber, double hitTimeSeconds, double toleranceSeconds)
+    {
+        NoteMatch? best = null;
+        foreach (var (note, judgement) in _judgements)
+        {
+            if (judgement != NoteJudgement.Pending || note.NoteNumber != noteNumber)
+                continue;
+
+            var deltaSeconds = hitTimeSeconds - note.StartTimeSeconds;
+            if (Math.Abs(deltaSeconds) > toleranceSeconds)
+                continue;
+
+            if (best == null || Math.Abs(deltaSeconds) < Math.Abs(best.Value.DeltaSeconds))
+                best = new NoteMatch(note, deltaSeconds);
+        }
+
+        if (best != null)
+            RegisterHit(best.Value.Note);
+
+        return best;
+    }
+
     public void AdvanceTime(double currentTimeSeconds, double graceSeconds)
     {
         foreach (var note in _judgements.Keys)
@@ -50,3 +78,6 @@ public sealed class PlaybackScoreTracker
         }
     }
 }
+
+/// <summary>A score note matched by a live note, and how late (positive) or early (negative) it was.</summary>
+public readonly record struct NoteMatch(PianoNote Note, double DeltaSeconds);

@@ -585,6 +585,27 @@
                         <StackPanel>
                             <WrapPanel>
                                 <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="MIDI keyboard" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox ItemsSource="{Binding MidiKeyboardDevices}"
+                                              SelectedItem="{Binding SelectedMidiKeyboardDevice}"
+                                              DisplayMemberPath="Name"
+                                              IsEnabled="{Binding CanSelectMidiKeyboardDevice}"
+                                              Width="220"
+                                              ToolTip="MIDI keyboard for practice: every key and chord note is matched exactly"
+                                              Margin="0,0,8,0"/>
+                                    <Button Content="Refresh"
+                                            Command="{Binding RefreshMidiKeyboardsCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Refresh MIDI keyboard inputs"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="{Binding MidiKeyboardButtonText}"
+                                            Command="{Binding ToggleMidiKeyboardCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Listen to the MIDI keyboard and score the notes you play"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Field}">
                                     <TextBlock Text="Microphone" Style="{StaticResource FieldLabel}"/>
                                     <ComboBox ItemsSource="{Binding AudioInputDevices}"
                                               SelectedItem="{Binding SelectedAudioInputDevice}"

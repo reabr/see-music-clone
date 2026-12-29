@@ -25,6 +25,7 @@ YouTube-ready MP4 videos with sound.
 - WAV, MP3, AIFF, WMA, M4A, and AAC file import
 - Video import (MP4, MOV, MKV, WEBM, AVI, M4V, WMV, FLV): the soundtrack is extracted with ffmpeg and transcribed
 - Live microphone note detection with tuning feedback
+- MIDI keyboard input for practice: every key and chord note you play is matched exactly to the score
 - Playback controls with seek, stop, and play/pause
 - Adjustable note fall speed
 - Adjustable playback speed from 0.25x to 2x

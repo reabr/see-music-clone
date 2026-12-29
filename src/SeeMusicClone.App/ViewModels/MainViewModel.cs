@@ -35,6 +35,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly PlaybackController _playback = new();
     private readonly AudioNoteDetector _audioNoteDetector = new();
+    private readonly MidiKeyboardListener _midiKeyboardListener = new();
+    private readonly HashSet<int> _pressedMidiNotes = new();
     private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly AudioFileTranscriber _melodyTranscriber = new();
     private TranskunTranscriber? _transkunTranscriber;
@@ -173,6 +175,37 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set
         {
             if (SetField(ref _selectedAudioInputDevice, value))
+                CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private bool _isListeningForMidiKeyboard;
+    public bool IsListeningForMidiKeyboard
+    {
+        get => _isListeningForMidiKeyboard;
+        private set
+        {
+            if (SetField(ref _isListeningForMidiKeyboard, value))
+            {
+                OnPropertyChanged(nameof(MidiKeyboardButtonText));
+                OnPropertyChanged(nameof(CanSelectMidiKeyboardDevice));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public string MidiKeyboardButtonText => IsListeningForMidiKeyboard ? "Stop Keyboard" : "Start Keyboard";
+    public bool CanSelectMidiKeyboardDevice => !IsListeningForMidiKeyboard;
+
+    public ObservableCollection<MidiKeyboardInputDevice> MidiKeyboardDevices { get; } = new();
+
+    private MidiKeyboardInputDevice? _selectedMidiKeyboardDevice;
+    public MidiKeyboardInputDevice? SelectedMidiKeyboardDevice
+    {
+        get => _selectedMidiKeyboardDevice;
+        set
+        {
+            if (SetField(ref _selectedMidiKeyboardDevice, value))
                 CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -798,6 +831,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand ChooseBackgroundCommand { get; }
     public RelayCommand ToggleAudioDetectionCommand { get; }
     public RelayCommand RefreshAudioDevicesCommand { get; }
+    public RelayCommand ToggleMidiKeyboardCommand { get; }
+    public RelayCommand RefreshMidiKeyboardsCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
 
@@ -833,13 +868,22 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RefreshAudioDevicesCommand = new RelayCommand(
             _ => RefreshAudioInputDevices(),
             _ => !IsListeningForAudio && !IsAnalyzingAudio);
+        ToggleMidiKeyboardCommand = new RelayCommand(
+            _ => ToggleMidiKeyboard(),
+            _ => IsListeningForMidiKeyboard || (!IsAnalyzingAudio && SelectedMidiKeyboardDevice != null));
+        RefreshMidiKeyboardsCommand = new RelayCommand(
+            _ => RefreshMidiKeyboardDevices(),
+            _ => !IsListeningForMidiKeyboard && !IsAnalyzingAudio);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
 
         RefreshAudioInputDevices();
+        RefreshMidiKeyboardDevices();
 
         _audioNoteDetector.PitchDetected += OnAudioPitchDetected;
         _audioNoteDetector.CaptureStopped += OnAudioCaptureStopped;
+        _midiKeyboardListener.NotePressed += OnMidiKeyPressed;
+        _midiKeyboardListener.NoteReleased += OnMidiKeyReleased;
 
         _uiTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -871,6 +915,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 StatusText = "No microphone input was found.";
                 return;
             }
+
+            StopMidiKeyboard();
 
             _audioNoteDetector.Start(SelectedAudioInputDevice.DeviceNumber);
             IsListeningForAudio = true;
@@ -912,6 +958,139 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             StatusText = $"Could not enumerate microphones: {ex.Message}";
         }
+    }
+
+    private void ToggleMidiKeyboard()
+    {
+        try
+        {
+            if (IsListeningForMidiKeyboard)
+            {
+                StopMidiKeyboard();
+                StatusText = GetIdleStatusText();
+                return;
+            }
+
+            RefreshMidiKeyboardDevices();
+            if (SelectedMidiKeyboardDevice == null)
+            {
+                StatusText = "No MIDI keyboard was found.";
+                return;
+            }
+
+            if (IsListeningForAudio)
+            {
+                _audioNoteDetector.Stop();
+                IsListeningForAudio = false;
+                DetectedPitch = null;
+                InputLevel = 0;
+            }
+
+            _midiKeyboardListener.Start(SelectedMidiKeyboardDevice.DeviceNumber);
+            _pressedMidiNotes.Clear();
+            IsListeningForMidiKeyboard = true;
+            _scoreTracker.Reset(Notes);
+            RaiseScoreChanged();
+            MatchDebugDisplay = "--";
+            StatusText = $"Listening on MIDI keyboard {SelectedMidiKeyboardDevice.Name}.";
+        }
+        catch (Exception ex)
+        {
+            _midiKeyboardListener.Stop();
+            IsListeningForMidiKeyboard = false;
+            _pressedMidiNotes.Clear();
+            MessageBox.Show($"Could not start the MIDI keyboard:\n{ex.Message}", "MIDI keyboard",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText = "MIDI keyboard could not be started.";
+        }
+    }
+
+    private void StopMidiKeyboard()
+    {
+        if (!IsListeningForMidiKeyboard)
+            return;
+
+        _midiKeyboardListener.Stop();
+        _pressedMidiNotes.Clear();
+        IsListeningForMidiKeyboard = false;
+        DetectedPitch = null;
+        MatchDebugDisplay = "--";
+    }
+
+    private void RefreshMidiKeyboardDevices()
+    {
+        try
+        {
+            var previousName = SelectedMidiKeyboardDevice?.Name;
+            var devices = MidiKeyboardListener.GetInputDevices();
+
+            MidiKeyboardDevices.Clear();
+            foreach (var device in devices)
+                MidiKeyboardDevices.Add(device);
+
+            SelectedMidiKeyboardDevice = MidiKeyboardDevices.FirstOrDefault(d => d.Name == previousName)
+                                         ?? MidiKeyboardDevices.FirstOrDefault();
+            CommandManager.InvalidateRequerySuggested();
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Could not enumerate MIDI keyboards: {ex.Message}";
+        }
+    }
+
+    private void OnMidiKeyPressed(object? sender, MidiKeyEventArgs e)
+    {
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsListeningForMidiKeyboard)
+                return;
+
+            _pressedMidiNotes.Add(e.NoteNumber);
+            var pitch = CreateKeyboardPitch(e.NoteNumber);
+            DetectedPitch = pitch;
+            InputLevel = Math.Clamp(e.Velocity / 127.0, 0.0, 1.0);
+            MatchDebugDisplay = MatchKeyboardNote(pitch);
+            StatusText = $"Keyboard: {pitch.NoteName} (velocity {e.Velocity}).";
+        });
+    }
+
+    private void OnMidiKeyReleased(object? sender, MidiKeyEventArgs e)
+    {
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsListeningForMidiKeyboard)
+                return;
+
+            _pressedMidiNotes.Remove(e.NoteNumber);
+            if (_pressedMidiNotes.Count > 0)
+                return;
+
+            DetectedPitch = null;
+            InputLevel = 0;
+        });
+    }
+
+    /// <summary>A MIDI key press expressed as an exact pitch, so the Detected badges show it.</summary>
+    private static PitchDetectionResult CreateKeyboardPitch(int noteNumber) => new()
+    {
+        FrequencyHz = 440.0 * Math.Pow(2.0, (noteNumber - 69) / 12.0),
+        MidiNoteNumber = noteNumber,
+        Confidence = 1.0
+    };
+
+    private string MatchKeyboardNote(PitchDetectionResult pitch)
+    {
+        if (Song == null)
+            return $"{pitch.NoteName} pressed";
+
+        // A MIDI keyboard is already in time with playback (no microphone or audio path delay).
+        var hitTime = Math.Clamp(CurrentTime, 0, Song.DurationSeconds);
+        var match = _scoreTracker.MatchNote(pitch.MidiNoteNumber, hitTime, TimingToleranceMs / 1000.0);
+        if (match == null)
+            return $"{pitch.NoteName} no match at {FormatTime(hitTime)}";
+
+        RaiseScoreChanged();
+        return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.Value.DeltaSeconds)}";
     }
 
     private void OnAudioPitchDetected(object? sender, AudioPitchDetectedEventArgs e)
@@ -983,6 +1162,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 DetectedPitch = null;
                 InputLevel = 0;
             }
+
+            StopMidiKeyboard();
 
             if (IsMidiFile(dialog.FileName))
             {
@@ -1289,9 +1470,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SetCurrentTime(_playback.CurrentTimeSeconds);
         TimeAdvanced?.Invoke(this, EventArgs.Empty);
 
-        if (IsListeningForAudio)
+        if (IsListeningForAudio || IsListeningForMidiKeyboard)
         {
-            _scoreTracker.AdvanceTime(VisualTime, TimingToleranceMs / 1000.0);
+            // The microphone path is scored against the visual (audio-offset) clock; a MIDI
+            // keyboard hears the app's own playback, so it is scored against the playback clock.
+            var scoreTime = IsListeningForMidiKeyboard ? CurrentTime : VisualTime;
+            _scoreTracker.AdvanceTime(scoreTime, TimingToleranceMs / 1000.0);
             RaiseScoreChanged();
         }
 
@@ -1624,6 +1808,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _audioNoteDetector.PitchDetected -= OnAudioPitchDetected;
         _audioNoteDetector.CaptureStopped -= OnAudioCaptureStopped;
         _audioNoteDetector.Dispose();
+        _midiKeyboardListener.NotePressed -= OnMidiKeyPressed;
+        _midiKeyboardListener.NoteReleased -= OnMidiKeyReleased;
+        _midiKeyboardListener.Dispose();
         _pianoTranscriber?.Dispose();
         _transkunTranscriber?.Dispose();
         _playback.Dispose();
@@ -1703,23 +1890,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         var correctedHitTime = Math.Clamp(VisualTime - inputLatencySeconds, 0, Song.DurationSeconds);
         var timingToleranceSeconds = TimingToleranceMs / 1000.0;
-        var match = Song.Notes
-            .Where(n => n.NoteNumber == pitch.MidiNoteNumber)
-            .Select(n => new
-            {
-                Note = n,
-                DeltaSeconds = correctedHitTime - n.StartTimeSeconds
-            })
-            .Where(x => Math.Abs(x.DeltaSeconds) <= timingToleranceSeconds)
-            .OrderBy(x => Math.Abs(x.DeltaSeconds))
-            .FirstOrDefault();
-
+        var match = _scoreTracker.MatchNote(pitch.MidiNoteNumber, correctedHitTime, timingToleranceSeconds);
         if (match == null)
             return $"{pitch.NoteName} no match at {FormatTime(correctedHitTime)}";
 
-        _scoreTracker.RegisterHit(match.Note);
         RaiseScoreChanged();
-        return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.DeltaSeconds)}";
+        return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.Value.DeltaSeconds)}";
     }
 
     private static string GetRealtimeDebugText(PitchDetectionResult? pitch)
