@@ -36,6 +36,7 @@ YouTube-ready MP4 videos with sound.
 - Note editor: click a falling note to select it, drag it to another pitch or time, double-click
   empty space to add a note, press Delete to remove it, and Quantize to snap notes to a grid
   (Undo/Redo with Ctrl+Z / Ctrl+Y); edited notes play, export and save as MIDI
+- Transpose: shift the whole song up or down a semitone at a time (undoable), to practise in an easier key
 - Playback controls with seek, stop, and play/pause
 - Adjustable note fall speed
 - Adjustable playback speed from 0.25x to 2x

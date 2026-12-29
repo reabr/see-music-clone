@@ -741,6 +741,18 @@
                                             Style="{StaticResource QuietButton}"
                                             ToolTip="Snap every note's start and length to the grid"/>
                                 </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Transpose" Style="{StaticResource FieldLabel}"/>
+                                    <Button Content="-1"
+                                            Command="{Binding TransposeDownCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Shift every note down one semitone (undoable; notes leaving the 88 keys are dropped)"
+                                            Margin="0,0,4,0"/>
+                                    <Button Content="+1"
+                                            Command="{Binding TransposeUpCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Shift every note up one semitone (undoable; notes leaving the 88 keys are dropped)"/>
+                                </StackPanel>
                                 <TextBlock Text="In the falling notes: click selects a note, drag moves it, double-click adds one, Delete removes it."
                                            Style="{StaticResource MutedText}"
                                            VerticalAlignment="Center"/>

@@ -946,6 +946,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand UndoNotesCommand { get; }
     public RelayCommand RedoNotesCommand { get; }
     public RelayCommand QuantizeNotesCommand { get; }
+    public RelayCommand TransposeDownCommand { get; }
+    public RelayCommand TransposeUpCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
 
@@ -1002,6 +1004,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         UndoNotesCommand = new RelayCommand(_ => UndoNoteEdit(), _ => _undoNotes.Count > 0);
         RedoNotesCommand = new RelayCommand(_ => RedoNoteEdit(), _ => _redoNotes.Count > 0);
         QuantizeNotesCommand = new RelayCommand(_ => QuantizeNotes(), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
+        TransposeDownCommand = new RelayCommand(_ => TransposeSong(-1), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
+        TransposeUpCommand = new RelayCommand(_ => TransposeSong(1), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
 
@@ -2265,6 +2269,19 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         BeginNoteEdit();
         ApplyNoteEdit(NoteEditor.Quantize(Song.Notes, grid.Seconds), $"Quantized to {grid.DisplayName}");
         CompleteNoteEdit();
+    }
+
+    private void TransposeSong(int semitones)
+    {
+        if (Song is not { Notes.Count: > 0 } song)
+            return;
+
+        var outOfRange = SongTransposer.CountOutOfRange(song.Notes, semitones);
+        BeginNoteEdit();
+        ApplyNoteEdit(SongTransposer.Transpose(song.Notes, semitones), semitones > 0 ? "Moved up 1 semitone" : "Moved down 1 semitone");
+        CompleteNoteEdit();
+        if (outOfRange > 0)
+            StatusText = $"{StatusText} ({outOfRange} note{(outOfRange == 1 ? string.Empty : "s")} outside the 88 keys dropped).";
     }
 
     /// <summary>Reloads playback from the edited notes, keeping the position and play state.</summary>
