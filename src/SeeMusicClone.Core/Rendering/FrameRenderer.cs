@@ -17,7 +17,21 @@ public sealed class FrameRenderer : IDisposable
     public double KeyboardHeight { get; set; }
     public SKColor LeftHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultLeftHandColor);
     public SKColor RightHandColor { get; set; } = ToSkColor(NoteColorPalette.DefaultRightHandColor);
-    public bool ShowNoteLabels { get; set; } = true;
+    /// <summary>What the white keys are labelled with: letter names, solfège, or nothing.</summary>
+    public NoteLabelStyle NoteLabelStyle { get; set; } = NoteLabelStyle.Letter;
+
+    /// <summary>Whether the white keys show any label (kept as the on/off toggle over <see cref="NoteLabelStyle"/>).</summary>
+    public bool ShowNoteLabels
+    {
+        get => NoteLabelStyle != NoteLabelStyle.None;
+        set
+        {
+            if (!value)
+                NoteLabelStyle = NoteLabelStyle.None;
+            else if (NoteLabelStyle == NoteLabelStyle.None)
+                NoteLabelStyle = NoteLabelStyle.Letter;
+        }
+    }
 
     /// <summary>Keys drawn across the frame width. Defaults to all 88; narrow it to zoom in.</summary>
     public (int Lowest, int Highest) KeyRange { get; set; } = (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote);
@@ -217,7 +231,7 @@ public sealed class FrameRenderer : IDisposable
 
             // Keyboard: white keys first, then black keys on top.
             double keyboardTop = fallAreaHeight;
-            using var labelPaint = ShowNoteLabels
+            using var labelPaint = NoteLabelStyle != NoteLabelStyle.None
                 ? new SKPaint { IsAntialias = true, Color = LabelColor, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
                 : null;
 
@@ -243,7 +257,7 @@ public sealed class FrameRenderer : IDisposable
                 {
                     labelPaint.TextSize = (float)Math.Clamp(key.Width * 0.42, 8, 15);
                     canvas.DrawText(
-                        PianoLayoutHelper.GetNoteLetterName(key.NoteNumber),
+                        PianoLayoutHelper.GetNoteLabel(key.NoteNumber, NoteLabelStyle),
                         (float)(key.X + key.Width / 2),
                         (float)Height - 10,
                         labelPaint);

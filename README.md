@@ -18,6 +18,7 @@ YouTube-ready MP4 videos with sound.
 ## Features
 
 - 88-key piano keyboard with live note highlighting
+- Note labels on the keys: letter names (C D E), solfège (Do Re Mi), or none, live and in exports
 - Falling-note visualization synced to MIDI playback
 - Polyphonic piano transcription: turns chords in an audio recording into notes
 - Monophonic transcription mode for voice, whistling, and solo melody instruments

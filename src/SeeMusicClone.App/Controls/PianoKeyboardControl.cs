@@ -44,14 +44,15 @@ public sealed class PianoKeyboardControl : FrameworkElement
         nameof(RightHandColor), typeof(Color), typeof(PianoKeyboardControl),
         new FrameworkPropertyMetadata(Color.FromRgb(255, 138, 101), FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty ShowNoteLabelsProperty = DependencyProperty.Register(
-        nameof(ShowNoteLabels), typeof(bool), typeof(PianoKeyboardControl),
-        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty NoteLabelStyleProperty = DependencyProperty.Register(
+        nameof(NoteLabelStyle), typeof(NoteLabelStyle), typeof(PianoKeyboardControl),
+        new FrameworkPropertyMetadata(NoteLabelStyle.Letter, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public bool ShowNoteLabels
+    /// <summary>Letter names (C D E), solfège (Do Re Mi) or no labels on the white keys.</summary>
+    public NoteLabelStyle NoteLabelStyle
     {
-        get => (bool)GetValue(ShowNoteLabelsProperty);
-        set => SetValue(ShowNoteLabelsProperty, value);
+        get => (NoteLabelStyle)GetValue(NoteLabelStyleProperty);
+        set => SetValue(NoteLabelStyleProperty, value);
     }
 
     public IReadOnlyList<PianoNote> Notes
@@ -143,7 +144,7 @@ public sealed class PianoKeyboardControl : FrameworkElement
             var brush = GetKeyBrush(key.NoteNumber, key.IsBlack, state);
             dc.DrawRoundedRectangle(brush, KeyBorderPen, rect, 3, 3);
             DrawDetectedOverlay(dc, rect, key.NoteNumber, cornerRadius: 2);
-            if (ShowNoteLabels)
+            if (NoteLabelStyle != NoteLabelStyle.None)
                 DrawKeyLabel(dc, rect, key.NoteNumber);
         }
 
@@ -206,7 +207,7 @@ public sealed class PianoKeyboardControl : FrameworkElement
 
     private void DrawKeyLabel(DrawingContext dc, Rect rect, int noteNumber)
     {
-        var label = PianoLayoutHelper.GetNoteLetterName(noteNumber);
+        var label = PianoLayoutHelper.GetNoteLabel(noteNumber, NoteLabelStyle);
         var fontSize = Math.Clamp(rect.Width * 0.42, 8, 15);
         var formattedText = new FormattedText(
             label,

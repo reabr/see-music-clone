@@ -457,10 +457,14 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <CheckBox Content="Note labels"
-                                      IsChecked="{Binding ShowNoteLabels}"
-                                      Margin="0,4,20,4"
-                                      ToolTip="Show letter names (C, D, E...) on the keys, live and in exports"/>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Note labels" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding NoteLabelOptions}"
+                                          SelectedItem="{Binding SelectedNoteLabelStyle}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="170"
+                                          ToolTip="What the keys are labelled with, live and in exports: letter names (C D E), solfège (Do Re Mi), or none"/>
+                            </StackPanel>
                             <CheckBox Content="Effects"
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
@@ -877,7 +881,7 @@
                                                DetectedNoteNumber="{Binding DetectedNoteNumber}"
                                                LeftHandColor="{Binding LeftHandColor}"
                                                RightHandColor="{Binding RightHandColor}"
-                                               ShowNoteLabels="{Binding ShowNoteLabels}"/>
+                                               NoteLabelStyle="{Binding SelectedNoteLabelStyle.Style}"/>
             </Border>
         </Grid>
     </DockPanel>

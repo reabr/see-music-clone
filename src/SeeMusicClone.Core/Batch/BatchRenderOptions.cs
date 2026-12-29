@@ -1,3 +1,4 @@
+using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
 
 namespace SeeMusicClone.Core.Batch;
@@ -23,7 +24,8 @@ public sealed class BatchRenderOptions
 
     public double TitleDurationSeconds { get; set; } = 3.0;
 
-    public bool ShowNoteLabels { get; set; } = true;
+    /// <summary>What the white keys are labelled with in the video: letter names, solfège, or none.</summary>
+    public NoteLabelStyle NoteLabelStyle { get; set; } = NoteLabelStyle.Letter;
 
     /// <summary>
     /// Show only the octaves the song plays (at least two) instead of all 88 keys, so keys and

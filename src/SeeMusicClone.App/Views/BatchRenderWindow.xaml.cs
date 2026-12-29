@@ -108,7 +108,12 @@ public partial class BatchRenderWindow : Window
             NoteSpeedPixelsPerSecond = SpeedSlider.Value,
             OutputFolder = OutputFolderBox.Text,
             ShowTitleCard = TitleCardCheckBox.IsChecked == true,
-            ShowNoteLabels = NoteLabelsCheckBox.IsChecked == true,
+            // The checkbox turns labels on or off; when on, they use the main window's style.
+            NoteLabelStyle = NoteLabelsCheckBox.IsChecked == true
+                ? (_look?.NoteLabelStyle is { } lookStyle && lookStyle != SeeMusicClone.Core.Models.NoteLabelStyle.None
+                    ? lookStyle
+                    : SeeMusicClone.Core.Models.NoteLabelStyle.Letter)
+                : SeeMusicClone.Core.Models.NoteLabelStyle.None,
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
@@ -193,4 +198,5 @@ public sealed record BatchLook(
     IReadOnlyList<string> BackgroundImagePaths,
     string? WatermarkText,
     (byte R, byte G, byte B) LeftHandColor,
-    (byte R, byte G, byte B) RightHandColor);
+    (byte R, byte G, byte B) RightHandColor,
+    SeeMusicClone.Core.Models.NoteLabelStyle NoteLabelStyle = SeeMusicClone.Core.Models.NoteLabelStyle.Letter);

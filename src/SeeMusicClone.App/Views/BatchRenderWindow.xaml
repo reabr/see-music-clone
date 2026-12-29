@@ -199,7 +199,7 @@
             <TextBlock Text="Note labels" Style="{StaticResource LabelText}"/>
             <CheckBox x:Name="NoteLabelsCheckBox"
                       Grid.Column="1"
-                      Content="Show letter names (C, D, E...) on the keys"
+                      Content="Show note labels on the keys (style from the main window)"
                       Foreground="{StaticResource TextBrush}"
                       IsChecked="True"
                       VerticalAlignment="Center"/>

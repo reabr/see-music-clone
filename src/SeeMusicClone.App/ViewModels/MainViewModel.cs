@@ -581,9 +581,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         set => SetField(ref _videoTitle, value);
     }
 
-    private bool _showNoteLabels = true;
-
-    /// <summary>Shows the letter name (C, D, E...) on each white key, in the live view and in exports.</summary>
     private bool _showEffects = true;
     /// <summary>Glowing notes, light bursts and sparks on key hits, live and in exports.</summary>
     public bool ShowEffects
@@ -683,15 +680,30 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public bool ShowNoteLabels
+    public IReadOnlyList<NoteLabelOption> NoteLabelOptions { get; } = new[]
     {
-        get => _showNoteLabels;
+        new NoteLabelOption("Note names (C D E)", NoteLabelStyle.Letter),
+        new NoteLabelOption("Solfège (Do Re Mi)", NoteLabelStyle.Solfege),
+        new NoteLabelOption("No labels", NoteLabelStyle.None)
+    };
+
+    private NoteLabelOption? _selectedNoteLabelStyle;
+    /// <summary>What the keys are labelled with, live and in exports.</summary>
+    public NoteLabelOption SelectedNoteLabelStyle
+    {
+        get => _selectedNoteLabelStyle ??= NoteLabelOptions[0];
         set
         {
-            if (SetField(ref _showNoteLabels, value))
+            if (SetField(ref _selectedNoteLabelStyle, value))
+            {
+                OnPropertyChanged(nameof(ShowNoteLabels));
                 SaveUserSettings();
+            }
         }
     }
+
+    /// <summary>Whether the keys show any label at all (letter names or solfège).</summary>
+    public bool ShowNoteLabels => SelectedNoteLabelStyle.Style != NoteLabelStyle.None;
 
     public IReadOnlyList<ExportResolutionOption> ExportResolutions { get; } = new[]
     {
@@ -1693,7 +1705,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 BackgroundImagePaths,
                 string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
-                (RightHandColor.R, RightHandColor.G, RightHandColor.B)));
+                (RightHandColor.R, RightHandColor.G, RightHandColor.B),
+                SelectedNoteLabelStyle.Style));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -1855,7 +1868,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
             TitleText = VideoTitle,
-            ShowNoteLabels = ShowNoteLabels,
+            NoteLabelStyle = SelectedNoteLabelStyle.Style,
             FitKeyboardToNotes = FitKeyboardToSong,
             ShowChordNames = ShowChordNames,
             ShowDifficulty = ShowDifficulty,
@@ -2446,8 +2459,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
                 SoundFontPath = settings.SoundFontPath;
 
-            if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
-                ShowNoteLabels = savedShowNoteLabels;
+            var savedLabelStyle = NoteLabelOptions.FirstOrDefault(o => o.Style.ToString() == settings?.NoteLabelStyle);
+            if (savedLabelStyle != null)
+                SelectedNoteLabelStyle = savedLabelStyle;
+            else if (settings?.ShowNoteLabels is { } savedShowNoteLabels)
+                SelectedNoteLabelStyle = savedShowNoteLabels ? NoteLabelOptions[0] : NoteLabelOptions[2];
 
             if (settings?.ShowEffects is { } savedShowEffects)
                 ShowEffects = savedShowEffects;
@@ -2517,7 +2533,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportHands = SelectedExportHands.DisplayName,
                 ExportClip = SelectedExportClip.DisplayName,
                 AudiverisPath = _audiverisPath,
-                ShowNoteLabels = ShowNoteLabels,
+                NoteLabelStyle = SelectedNoteLabelStyle.Style.ToString(),
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
@@ -2614,6 +2630,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         public string? AudiverisPath { get; set; }
 
+        /// <summary>What the key labels are: "Letter", "Solfege" or "None".</summary>
+        public string? NoteLabelStyle { get; set; }
+
+        /// <summary>Read only, from settings files saved before the label style was chosen.</summary>
         public bool? ShowNoteLabels { get; set; }
 
         public bool? ShowEffects { get; set; }

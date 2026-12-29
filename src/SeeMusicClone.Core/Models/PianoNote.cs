@@ -56,10 +56,26 @@ public static class PianoLayoutHelper
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
     };
 
+    private static readonly string[] SolfegeNames =
+    {
+        "Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"
+    };
+
     public static bool IsBlackKey(int midiNoteNumber) => BlackKeyPattern[midiNoteNumber % 12];
 
     /// <summary>Letter name only (e.g. "C", "F#"), no octave — used for on-key labels.</summary>
     public static string GetNoteLetterName(int midiNoteNumber) => NoteLetterNames[midiNoteNumber % 12];
+
+    /// <summary>Solfège name only (e.g. "Do", "Fa#"), fixed-do, no octave.</summary>
+    public static string GetNoteSolfegeName(int midiNoteNumber) => SolfegeNames[midiNoteNumber % 12];
+
+    /// <summary>The label for a key in the chosen style; empty for <see cref="NoteLabelStyle.None"/>.</summary>
+    public static string GetNoteLabel(int midiNoteNumber, NoteLabelStyle style) => style switch
+    {
+        NoteLabelStyle.Letter => GetNoteLetterName(midiNoteNumber),
+        NoteLabelStyle.Solfege => GetNoteSolfegeName(midiNoteNumber),
+        _ => string.Empty
+    };
 
     public const int MiddleC = 60;      // C4
     public const int LowestNote = 21;  // A0

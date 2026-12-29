@@ -344,7 +344,7 @@ public sealed class BatchRenderer
             NoteSpeedPixelsPerSecond = GetScaledNoteSpeed(options),
             LeftHandColor = new SKColor(options.LeftHandColor.R, options.LeftHandColor.G, options.LeftHandColor.B),
             RightHandColor = new SKColor(options.RightHandColor.R, options.RightHandColor.G, options.RightHandColor.B),
-            ShowNoteLabels = options.ShowNoteLabels,
+            NoteLabelStyle = options.NoteLabelStyle,
             KeyRange = options.FitKeyboardToNotes
                 ? PianoLayout.GetFittedRange(song.Notes.Select(n => n.NoteNumber))
                 : (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote),
