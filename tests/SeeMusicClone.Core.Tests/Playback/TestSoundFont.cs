@@ -11,6 +11,13 @@ internal static class TestSoundFont
 
     public static SoundFont Create() => new(new MemoryStream(Build()));
 
+    /// <summary>Writes the test SoundFont to disk, for code that takes a .sf2 path.</summary>
+    public static string WriteTo(string path)
+    {
+        File.WriteAllBytes(path, Build());
+        return path;
+    }
+
     private static byte[] Build()
     {
         var info = List("INFO",

@@ -306,7 +306,7 @@ public sealed class BatchRenderer
         File.Exists(options.SoundFontPath) &&
         (IsMidiFile(song) || song.Notes.Count > 0);
 
-    private static bool IsMidiFile(MidiSong song) =>
+    internal static bool IsMidiFile(MidiSong song) =>
         song.SourceType == SongSourceType.Midi &&
         File.Exists(song.FilePath) &&
         (song.FilePath.EndsWith(".mid", StringComparison.OrdinalIgnoreCase) ||

@@ -22,6 +22,8 @@ YouTube-ready MP4 videos with sound.
 - Polyphonic piano transcription: turns chords in an audio recording into notes
 - Monophonic transcription mode for voice, whistling, and solo melody instruments
 - Save any loaded or transcribed song as a standard `.mid` file
+- Save Audio: export just the soundtrack as an MP3 (320 kbps) or WAV (48 kHz) file, following the
+  Export tab's Sound, Hands and Clip choices
 - WAV, MP3, AIFF, WMA, M4A, and AAC file import
 - Video import (MP4, MOV, MKV, WEBM, AVI, M4V, WMV, FLV): the soundtrack is extracted with ffmpeg and transcribed
 - Live microphone note detection with tuning feedback

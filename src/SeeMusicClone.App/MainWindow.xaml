@@ -310,6 +310,11 @@
                                 Style="{StaticResource QuietButton}"
                                 ToolTip="Write the loaded or transcribed notes to a .mid file (Ctrl+S)"
                                 Margin="0,4,8,4"/>
+                        <Button Content="Save Audio"
+                                Command="{Binding ExportAudioCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="Export just the soundtrack as an MP3 or WAV file, with the Export tab's Sound, Hands and Clip choices"
+                                Margin="0,4,8,4"/>
                         <Button Content="Batch Render"
                                 Command="{Binding OpenBatchRenderCommand}"
                                 Style="{StaticResource QuietButton}"

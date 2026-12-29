@@ -907,6 +907,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand SeekForwardCommand { get; }
     public RelayCommand ExportCurrentCommand { get; }
     public RelayCommand SaveMidiCommand { get; }
+    public RelayCommand ExportAudioCommand { get; }
     public RelayCommand OpenBatchRenderCommand { get; }
     public RelayCommand ChooseSoundFontCommand { get; }
     public RelayCommand ChooseBackgroundCommand { get; }
@@ -941,6 +942,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SaveMidiCommand = new RelayCommand(
             _ => SaveMidi(),
             _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
+        ExportAudioCommand = new RelayCommand(
+            _ => ExportAudio(),
+            _ => !IsExporting && !IsAnalyzingAudio &&
+                 Song is { } exportSong &&
+                 (exportSong.Notes.Count > 0 || exportSong.SourceType == SongSourceType.Audio));
         OpenBatchRenderCommand = new RelayCommand(
             _ => OpenBatchRenderWindow(),
             _ => !IsAnalyzingAudio);
@@ -1745,46 +1751,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         StatusText = "Exporting video...";
 
         var outputFolder = Path.GetDirectoryName(dialog.FileName) ?? string.Empty;
-        var options = new BatchRenderOptions
-        {
-            Width = SelectedExportResolution.Width,
-            Height = SelectedExportResolution.Height,
-            Fps = SelectedExportFps,
-            Crf = SelectedExportQuality.Crf,
-            VideoPreset = SelectedExportQuality.Preset,
-            VideoEncoder = SelectedExportEncoder.Value,
-            NoteSpeedPixelsPerSecond = NoteSpeed,
-            OutputFolder = outputFolder,
-            LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
-            RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
-            ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
-            TitleText = VideoTitle,
-            ShowNoteLabels = ShowNoteLabels,
-            FitKeyboardToNotes = FitKeyboardToSong,
-            ShowChordNames = ShowChordNames,
-            ShowDifficulty = ShowDifficulty,
-            ShowEffects = ShowEffects,
-            BackgroundImagePaths = BackgroundImagePaths,
-            WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
-            // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
-            // With export sound "Piano (SoundFont)" they get the notes synthesized instead.
-            AudioPath = songToExport.SourceType == SongSourceType.Audio && !(exportPianoSound && HasSoundFont)
-                ? songToExport.FilePath
-                : null,
-            // MIDI songs get a synthesized soundtrack (chosen SoundFont, else the bundled piano).
-            SoundFontPath = EffectiveSoundFontPath,
-            OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
-                ? songToExport.SourceVideoPath
-                : null
-        };
-
-        ShortsClip? clip = null;
-        if (SelectedExportClip.TargetSeconds is { } targetSeconds)
-        {
-            clip = ShortsClipFinder.Find(songToExport, targetSeconds);
-            options.ClipStartSeconds = clip.StartSeconds;
-            options.ClipLengthSeconds = clip.DurationSeconds;
-        }
+        var options = CreateExportOptions(songToExport, exportPianoSound, outputFolder, out var clip);
 
         var progress = new Progress<BatchRenderProgress>(p =>
         {
@@ -1855,6 +1822,128 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         return time.TotalHours >= 1
             ? $" — about {(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00} left"
             : $" — about {time.Minutes}:{time.Seconds:00} left";
+    }
+
+    /// <summary>The export choices shared by the video and audio exports, with the clip applied.</summary>
+    private BatchRenderOptions CreateExportOptions(
+        MidiSong songToExport, bool exportPianoSound, string outputFolder, out ShortsClip? clip)
+    {
+        var options = new BatchRenderOptions
+        {
+            Width = SelectedExportResolution.Width,
+            Height = SelectedExportResolution.Height,
+            Fps = SelectedExportFps,
+            Crf = SelectedExportQuality.Crf,
+            VideoPreset = SelectedExportQuality.Preset,
+            VideoEncoder = SelectedExportEncoder.Value,
+            NoteSpeedPixelsPerSecond = NoteSpeed,
+            OutputFolder = outputFolder,
+            LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
+            RightHandColor = (RightHandColor.R, RightHandColor.G, RightHandColor.B),
+            ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
+            TitleText = VideoTitle,
+            ShowNoteLabels = ShowNoteLabels,
+            FitKeyboardToNotes = FitKeyboardToSong,
+            ShowChordNames = ShowChordNames,
+            ShowDifficulty = ShowDifficulty,
+            ShowEffects = ShowEffects,
+            BackgroundImagePaths = BackgroundImagePaths,
+            WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
+            // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
+            // With export sound "Piano (SoundFont)" they get the notes synthesized instead.
+            AudioPath = songToExport.SourceType == SongSourceType.Audio && !(exportPianoSound && HasSoundFont)
+                ? songToExport.FilePath
+                : null,
+            // MIDI songs get a synthesized soundtrack (chosen SoundFont, else the bundled piano).
+            SoundFontPath = EffectiveSoundFontPath,
+            OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
+                ? songToExport.SourceVideoPath
+                : null
+        };
+
+        clip = null;
+        if (SelectedExportClip.TargetSeconds is { } targetSeconds)
+        {
+            clip = ShortsClipFinder.Find(songToExport, targetSeconds);
+            options.ClipStartSeconds = clip.StartSeconds;
+            options.ClipLengthSeconds = clip.DurationSeconds;
+        }
+
+        return options;
+    }
+
+    private async void ExportAudio()
+    {
+        if (Song is not { } songToExport || IsExporting)
+            return;
+
+        bool hasRecording = songToExport.SourceType == SongSourceType.Audio;
+        if (songToExport.Notes.Count == 0 && !hasRecording)
+            return;
+
+        bool exportPianoSound = hasRecording && !SelectedExportSound.UseOriginalAudio;
+        if (exportPianoSound && !HasSoundFont)
+        {
+            var answer = MessageBox.Show(
+                "Exporting with piano sound needs a piano SoundFont (.sf2) file.\n\n" +
+                "Yes = choose a SoundFont now and export with piano sound\n" +
+                "No = export with the original recording\n" +
+                "Cancel = don't export",
+                "Piano sound needs a SoundFont",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes)
+            {
+                ChooseSoundFont();
+                if (!HasSoundFont) return;
+            }
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "MP3 audio (*.mp3)|*.mp3|WAV audio (*.wav)|*.wav",
+            Title = "Export the soundtrack as audio",
+            FileName = $"{Path.GetFileNameWithoutExtension(songToExport.FileName)}.mp3",
+            DefaultExt = ".mp3",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        var options = CreateExportOptions(
+            songToExport, exportPianoSound, Path.GetDirectoryName(dialog.FileName) ?? string.Empty, out var clip);
+        options.AudioPath = hasRecording && !(exportPianoSound && HasSoundFont) ? songToExport.FilePath : null;
+
+        IsExporting = true;
+        StatusText = "Exporting audio...";
+        using var cancellation = new CancellationTokenSource();
+        _exportCts = cancellation;
+        try
+        {
+            var exporter = new AudioExporter();
+            await exporter.ExportAsync(songToExport, dialog.FileName, options, cancellation.Token);
+            var clipNote = clip is { DurationSeconds: > 0 } c
+                ? $" (clip {FormatTime(c.StartSeconds)}–{FormatTime(c.EndSeconds)})"
+                : string.Empty;
+            StatusText = $"Exported audio to {Path.GetFileName(dialog.FileName)}{clipNote}";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Audio export cancelled.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Audio export failed.";
+            MessageBox.Show($"Could not export audio:\n{ex.Message}", "Export audio",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _exportCts = null;
+            IsExporting = false;
+        }
     }
 
     private void SaveMidi()
