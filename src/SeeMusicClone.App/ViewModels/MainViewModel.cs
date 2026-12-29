@@ -752,6 +752,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _normalizeLoudness;
+    /// <summary>Bring exported audio to -14 LUFS (YouTube's playback level) with a peak limit.</summary>
+    public bool NormalizeLoudness
+    {
+        get => _normalizeLoudness;
+        set
+        {
+            if (SetField(ref _normalizeLoudness, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _showSourceVideo = true;
     /// <summary>Overlay the original video picture-in-picture when exporting a song transcribed from video.</summary>
     public bool ShowSourceVideo
@@ -1836,6 +1848,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Crf = SelectedExportQuality.Crf,
             VideoPreset = SelectedExportQuality.Preset,
             VideoEncoder = SelectedExportEncoder.Value,
+            NormalizeLoudness = NormalizeLoudness,
             NoteSpeedPixelsPerSecond = NoteSpeed,
             OutputFolder = outputFolder,
             LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
@@ -2406,6 +2419,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedEncoder != null)
                 SelectedExportEncoder = savedEncoder;
 
+            if (settings?.NormalizeLoudness is { } savedNormalizeLoudness)
+                _normalizeLoudness = savedNormalizeLoudness;
+
             if (!string.IsNullOrWhiteSpace(settings?.AudiverisPath))
                 _audiverisPath = settings.AudiverisPath;
 
@@ -2493,6 +2509,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportFps = SelectedExportFps,
                 ExportQuality = SelectedExportQuality.DisplayName,
                 ExportEncoder = SelectedExportEncoder.DisplayName,
+                NormalizeLoudness = NormalizeLoudness,
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
                 PlayPianoSound = PlayPianoSound,
@@ -2580,6 +2597,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? ExportQuality { get; set; }
 
         public string? ExportEncoder { get; set; }
+
+        public bool? NormalizeLoudness { get; set; }
 
         public string? SoundFontPath { get; set; }
 

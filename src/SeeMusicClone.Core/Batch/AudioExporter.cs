@@ -65,7 +65,8 @@ public sealed class AudioExporter
                     outputPath,
                     mp3,
                     clipped ? options.ClipStartSeconds : null,
-                    clipped ? options.ClipLengthSeconds : null),
+                    clipped ? options.ClipLengthSeconds : null,
+                    options.NormalizeLoudness),
                 cancellationToken);
             return;
         }
@@ -91,8 +92,11 @@ public sealed class AudioExporter
                 () => _midiAudioRenderer.RenderToWav(midiPath, options.SoundFontPath!, wavPath, cancellationToken),
                 cancellationToken);
 
-            if (mp3)
-                await RunFfmpegAsync(ffmpegExe, BuildAudioArguments(wavPath, outputPath, mp3: true, null, null), cancellationToken);
+            if (mp3 || options.NormalizeLoudness)
+                await RunFfmpegAsync(
+                    ffmpegExe,
+                    BuildAudioArguments(wavPath, outputPath, mp3, null, null, options.NormalizeLoudness),
+                    cancellationToken);
             else
                 File.Copy(wavPath, outputPath, overwrite: true);
         }
@@ -113,7 +117,8 @@ public sealed class AudioExporter
         string outputPath,
         bool mp3,
         double? startSeconds = null,
-        double? durationSeconds = null)
+        double? durationSeconds = null,
+        bool normalizeLoudness = false)
     {
         var args = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
         if (startSeconds is > 0)
@@ -131,6 +136,8 @@ public sealed class AudioExporter
         }
 
         args.Add("-vn");
+        if (normalizeLoudness)
+            args.AddRange(new[] { "-af", BatchRenderer.LoudnessFilter });
         if (mp3)
             args.AddRange(new[] { "-c:a", "libmp3lame", "-b:a", BatchRenderer.AudioBitrate, "-ar", BatchRenderer.AudioSampleRate });
         else

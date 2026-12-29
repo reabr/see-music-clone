@@ -41,6 +41,8 @@ YouTube-ready MP4 videos with sound.
 - MIDI exports get a piano soundtrack synthesized from a SoundFont (`.sf2`) you choose
 - `Piano sound`: songs opened from audio or video can be heard as the detected notes played on piano instead of the original recording (speed slider works; the app and exports use the same SoundFont)
 - Export at 1080p, 4K, or vertical Shorts, 30 or 60 fps, with a quality picker
+- Normalize loudness (optional): brings exported audio to -14 LUFS with a -1.5 dBTP peak limit,
+  the level YouTube and Shorts normalise to, so the video plays as loud as other videos
 - Hardware video encoding (NVIDIA NVENC, Intel Quick Sync, AMD AMF) chosen automatically when the
   graphics card supports it, falling back to the CPU (x264) so an export never fails over the encoder
 - Songs opened from a video can show that video picture-in-picture in the export

@@ -20,6 +20,13 @@ public sealed class BatchRenderer
     public const string AudioBitrate = "320k";
     public const string AudioSampleRate = "48000";
 
+    /// <summary>
+    /// ffmpeg loudnorm filter bringing the soundtrack to -14 LUFS integrated with -1.5 dBTP peak
+    /// headroom: the level YouTube, YouTube Shorts, TikTok and Reels normalise playback to, so
+    /// the exported video is not turned down or up against other videos.
+    /// </summary>
+    public const string LoudnessFilter = "loudnorm=I=-14:TP=-1.5:LRA=11";
+
     private readonly MidiAudioRenderer _midiAudioRenderer = new();
 
     public async Task RenderFolderAsync(
@@ -635,8 +642,13 @@ public sealed class BatchRenderer
         if (hasAudio)
         {
             args.AddRange(new[] { "-map", $"{audioInput}:a:0" });
+            var audioFilters = new List<string>();
             if (delayMs > 0)
-                args.AddRange(new[] { "-af", $"adelay={delayMs}:all=1" });
+                audioFilters.Add($"adelay={delayMs}:all=1");
+            if (options.NormalizeLoudness)
+                audioFilters.Add(LoudnessFilter);
+            if (audioFilters.Count > 0)
+                args.AddRange(new[] { "-af", string.Join(",", audioFilters) });
 
             // 320 kbps AAC at 48 kHz (YouTube's native rate): keeps piano attacks and quiet
             // decays clean through YouTube's own re-encode, unlike the old 192 kbps.

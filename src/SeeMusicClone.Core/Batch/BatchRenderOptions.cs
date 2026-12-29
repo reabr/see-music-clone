@@ -97,6 +97,12 @@ public sealed class BatchRenderOptions
     /// that fails to start also falls back to libx264, so an export never fails over the encoder.
     /// </summary>
     public string VideoEncoder { get; set; } = VideoEncoders.Auto;
+
+    /// <summary>
+    /// Bring the soundtrack to -14 LUFS (YouTube's playback level) with a -1.5 dBTP peak limit,
+    /// so the video plays at the same loudness as other videos and is not turned down.
+    /// </summary>
+    public bool NormalizeLoudness { get; set; }
 }
 
 public sealed class BatchRenderProgress

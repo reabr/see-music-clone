@@ -566,6 +566,10 @@
                                         Style="{StaticResource QuietButton}"
                                         ToolTip="{Binding SoundFontToolTip}"/>
                             </StackPanel>
+                            <CheckBox Content="Normalize loudness"
+                                      IsChecked="{Binding NormalizeLoudness}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Bring exported audio to -14 LUFS with a -1.5 dBTP peak limit, the level YouTube and Shorts normalise to, so the video plays as loud as other videos"/>
                             <CheckBox Content="Show source video"
                                       IsChecked="{Binding ShowSourceVideo}"
                                       IsEnabled="{Binding CanShowSourceVideo}"
