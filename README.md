@@ -31,6 +31,8 @@ YouTube-ready MP4 videos with sound.
 - MIDI keyboard input for practice: every key and chord note you play is matched exactly to the score
 - A-B loop: repeat any section of the song while practising, with the score fresh on every pass
 - Wait for keys: playback pauses on each note or chord until you play it on the keyboard or microphone
+- Save MusicXML: write the notes as a two-staff piano score (right hand treble, left hand bass)
+  for MuseScore or printing; timing is written at 120 BPM in 4/4 so the seconds are kept
 - Note editor: click a falling note to select it, drag it to another pitch or time, double-click
   empty space to add a note, press Delete to remove it, and Quantize to snap notes to a grid
   (Undo/Redo with Ctrl+Z / Ctrl+Y); edited notes play, export and save as MIDI

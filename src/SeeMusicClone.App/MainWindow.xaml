@@ -310,6 +310,11 @@
                                 Style="{StaticResource QuietButton}"
                                 ToolTip="Write the loaded or transcribed notes to a .mid file (Ctrl+S)"
                                 Margin="0,4,8,4"/>
+                        <Button Content="Save MusicXML"
+                                Command="{Binding SaveMusicXmlCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="Write the notes as a two-staff MusicXML piano score for MuseScore or printing"
+                                Margin="0,4,8,4"/>
                         <Button Content="Save Audio"
                                 Command="{Binding ExportAudioCommand}"
                                 Style="{StaticResource QuietButton}"

@@ -931,6 +931,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand SeekForwardCommand { get; }
     public RelayCommand ExportCurrentCommand { get; }
     public RelayCommand SaveMidiCommand { get; }
+    public RelayCommand SaveMusicXmlCommand { get; }
     public RelayCommand ExportAudioCommand { get; }
     public RelayCommand OpenBatchRenderCommand { get; }
     public RelayCommand ChooseSoundFontCommand { get; }
@@ -965,6 +966,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _ => IsExporting || (Song is { Notes.Count: > 0 } && !IsAnalyzingAudio));
         SaveMidiCommand = new RelayCommand(
             _ => SaveMidi(),
+            _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
+        SaveMusicXmlCommand = new RelayCommand(
+            _ => SaveMusicXml(),
             _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         ExportAudioCommand = new RelayCommand(
             _ => ExportAudio(),
@@ -1998,6 +2002,37 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             MessageBox.Show($"Could not save MIDI file:\n{ex.Message}", "Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            StatusText = GetIdleStatusText();
+        }
+    }
+
+    private void SaveMusicXml()
+    {
+        if (Song is not { Notes.Count: > 0 } song)
+            return;
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "MusicXML score (*.musicxml)|*.musicxml|All files (*.*)|*.*",
+            Title = "Save notes as a MusicXML score",
+            FileName = $"{Path.GetFileNameWithoutExtension(song.FileName)}.musicxml",
+            DefaultExt = ".musicxml",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            MusicXmlWriter.WriteToFile(song, dialog.FileName);
+            StatusText = $"Saved {song.Notes.Count} notes to {Path.GetFileName(dialog.FileName)} (open it in MuseScore or print it)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not save the MusicXML score:\n{ex.Message}", "Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText = GetIdleStatusText();
         }
