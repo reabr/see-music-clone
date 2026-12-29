@@ -520,6 +520,14 @@
                                           ToolTip="Video quality. Higher quality means bigger files and slower export."/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Encoder" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ExportEncoderOptions}"
+                                          SelectedItem="{Binding SelectedExportEncoder}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="170"
+                                          ToolTip="Video encoder. Auto uses the graphics card (NVIDIA NVENC, Intel Quick Sync or AMD AMF) when it works and falls back to the CPU (x264) otherwise. Hardware encoding is much faster, especially at 4K."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Clip" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox ItemsSource="{Binding ExportClipOptions}"
                                           SelectedItem="{Binding SelectedExportClip}"

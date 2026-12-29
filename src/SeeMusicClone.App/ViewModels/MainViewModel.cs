@@ -732,6 +732,26 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public IReadOnlyList<ExportEncoderOption> ExportEncoderOptions { get; } = new[]
+    {
+        new ExportEncoderOption("Auto (GPU if available)", VideoEncoders.Auto),
+        new ExportEncoderOption("CPU (x264)", VideoEncoders.LibX264),
+        new ExportEncoderOption("NVIDIA (NVENC)", VideoEncoders.Nvenc),
+        new ExportEncoderOption("Intel (Quick Sync)", VideoEncoders.Qsv),
+        new ExportEncoderOption("AMD (AMF)", VideoEncoders.Amf)
+    };
+
+    private ExportEncoderOption? _selectedExportEncoder;
+    public ExportEncoderOption SelectedExportEncoder
+    {
+        get => _selectedExportEncoder ??= ExportEncoderOptions[0];
+        set
+        {
+            if (SetField(ref _selectedExportEncoder, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _showSourceVideo = true;
     /// <summary>Overlay the original video picture-in-picture when exporting a song transcribed from video.</summary>
     public bool ShowSourceVideo
@@ -1732,6 +1752,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Fps = SelectedExportFps,
             Crf = SelectedExportQuality.Crf,
             VideoPreset = SelectedExportQuality.Preset,
+            VideoEncoder = SelectedExportEncoder.Value,
             NoteSpeedPixelsPerSecond = NoteSpeed,
             OutputFolder = outputFolder,
             LeftHandColor = (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
@@ -2292,6 +2313,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (savedQuality != null)
                 SelectedExportQuality = savedQuality;
 
+            var savedEncoder = ExportEncoderOptions.FirstOrDefault(o => o.DisplayName == settings?.ExportEncoder);
+            if (savedEncoder != null)
+                SelectedExportEncoder = savedEncoder;
+
             if (!string.IsNullOrWhiteSpace(settings?.AudiverisPath))
                 _audiverisPath = settings.AudiverisPath;
 
@@ -2378,6 +2403,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportResolution = SelectedExportResolution.DisplayName,
                 ExportFps = SelectedExportFps,
                 ExportQuality = SelectedExportQuality.DisplayName,
+                ExportEncoder = SelectedExportEncoder.DisplayName,
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
                 PlayPianoSound = PlayPianoSound,
@@ -2463,6 +2489,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public int? ExportFps { get; set; }
 
         public string? ExportQuality { get; set; }
+
+        public string? ExportEncoder { get; set; }
 
         public string? SoundFontPath { get; set; }
 

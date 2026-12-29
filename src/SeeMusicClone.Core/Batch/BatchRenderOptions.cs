@@ -90,6 +90,13 @@ public sealed class BatchRenderOptions
 
     /// <summary>x264 preset: slower presets give smaller files at the same quality.</summary>
     public string VideoPreset { get; set; } = "medium";
+
+    /// <summary>
+    /// H.264 encoder: <see cref="VideoEncoders.Auto"/> (a hardware encoder when it works, else
+    /// libx264), "libx264", "h264_nvenc", "h264_qsv" or "h264_amf". An explicit hardware encoder
+    /// that fails to start also falls back to libx264, so an export never fails over the encoder.
+    /// </summary>
+    public string VideoEncoder { get; set; } = VideoEncoders.Auto;
 }
 
 public sealed class BatchRenderProgress

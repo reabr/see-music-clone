@@ -350,16 +350,51 @@ public sealed class BatchRenderer
             Difficulty = options.ShowDifficulty ? DifficultyRating.Compute(song.Notes) : null
         };
 
-        var outputFolder = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrWhiteSpace(outputFolder))
-            Directory.CreateDirectory(outputFolder);
-
         var ffmpegExe = string.IsNullOrWhiteSpace(options.FfmpegPath) ? "ffmpeg" : options.FfmpegPath;
 
         int titleFrameCount = options.ShowTitleCard
             ? Math.Max(0, (int)Math.Round(options.TitleDurationSeconds * options.Fps))
             : 0;
         int noteFrameCount = Math.Max(1, (int)Math.Ceiling((song.DurationSeconds + extraSeconds) * options.Fps));
+
+        var encoder = VideoEncoders.Select(ffmpegExe, options.VideoEncoder);
+        var errorMessage = await RenderVideoWithEncoderAsync(
+            renderer, song, outputPath, audioPath, ffmpegExe, encoder, titleFrameCount, noteFrameCount,
+            fileIndex, totalFiles, options, progress, cancellationToken, trimAudioToClip);
+
+        if (errorMessage != null && encoder != VideoEncoders.LibX264)
+        {
+            // The hardware encoder could not start or stopped mid-way (driver, GPU memory...):
+            // render again with the software encoder so the export still succeeds.
+            TryDelete(outputPath);
+            errorMessage = await RenderVideoWithEncoderAsync(
+                renderer, song, outputPath, audioPath, ffmpegExe, VideoEncoders.LibX264, titleFrameCount, noteFrameCount,
+                fileIndex, totalFiles, options, progress, cancellationToken, trimAudioToClip);
+        }
+
+        return errorMessage;
+    }
+
+    private static async Task<string?> RenderVideoWithEncoderAsync(
+        FrameRenderer renderer,
+        MidiSong song,
+        string outputPath,
+        string? audioPath,
+        string ffmpegExe,
+        string encoder,
+        int titleFrameCount,
+        int noteFrameCount,
+        int fileIndex,
+        int totalFiles,
+        BatchRenderOptions options,
+        IProgress<BatchRenderProgress> progress,
+        CancellationToken cancellationToken,
+        bool trimAudioToClip)
+    {
+        var outputFolder = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrWhiteSpace(outputFolder))
+            Directory.CreateDirectory(outputFolder);
+
         int totalFrames = titleFrameCount + noteFrameCount;
 
         var psi = new ProcessStartInfo
@@ -370,7 +405,7 @@ public sealed class BatchRenderer
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        foreach (var arg in BuildFfmpegArguments(options, outputPath, audioPath, titleFrameCount, trimAudioToClip))
+        foreach (var arg in BuildFfmpegArguments(options, outputPath, audioPath, titleFrameCount, trimAudioToClip, encoder))
             psi.ArgumentList.Add(arg);
 
         Process process;
@@ -548,7 +583,8 @@ public sealed class BatchRenderer
         string outputPath,
         string? audioPath,
         int titleFrameCount,
-        bool trimAudioToClip = false)
+        bool trimAudioToClip = false,
+        string? encoder = null)
     {
         var fps = options.Fps.ToString(CultureInfo.InvariantCulture);
         var args = new List<string>
@@ -611,13 +647,14 @@ public sealed class BatchRenderer
             args.Add("-an");
         }
 
-        args.AddRange(new[]
-        {
-            "-c:v", "libx264",
-            "-preset", string.IsNullOrWhiteSpace(options.VideoPreset) ? "medium" : options.VideoPreset,
-            "-crf", Math.Clamp(options.Crf, 0, 51).ToString(CultureInfo.InvariantCulture),
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath
-        });
+        // VideoEncoder "auto" lands on libx264 here; the render probes for a working hardware
+        // encoder and passes it in as encoder.
+        var videoEncoder = string.IsNullOrWhiteSpace(encoder) ? options.VideoEncoder : encoder;
+        args.AddRange(VideoEncoders.GetEncoderArguments(
+            videoEncoder,
+            options.Crf,
+            string.IsNullOrWhiteSpace(options.VideoPreset) ? "medium" : options.VideoPreset));
+        args.AddRange(new[] { "-pix_fmt", "yuv420p", "-movflags", "+faststart", outputPath });
         return args;
     }
 
