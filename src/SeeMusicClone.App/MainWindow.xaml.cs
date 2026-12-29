@@ -14,6 +14,10 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
+        FallingNotes.EditStarted += (_, _) => _viewModel.BeginNoteEdit();
+        FallingNotes.NotesEdited += (_, e) => _viewModel.ApplyNoteEdit(e.Notes, e.Action);
+        FallingNotes.EditCompleted += (_, _) => _viewModel.CompleteNoteEdit();
+
         Closed += (_, _) => _viewModel.Dispose();
     }
 }

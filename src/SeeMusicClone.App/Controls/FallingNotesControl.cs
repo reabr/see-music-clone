@@ -1,12 +1,17 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using SeeMusicClone.Core.Editing;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
 using Color = System.Windows.Media.Color;
 using Point = System.Windows.Point;
+using Pen = System.Windows.Media.Pen;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 
 namespace SeeMusicClone.App.Controls;
 
@@ -20,7 +25,29 @@ public sealed class FallingNotesControl : FrameworkElement
 {
     public static readonly DependencyProperty NotesProperty = DependencyProperty.Register(
         nameof(Notes), typeof(IReadOnlyList<PianoNote>), typeof(FallingNotesControl),
-        new FrameworkPropertyMetadata(Array.Empty<PianoNote>(), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(Array.Empty<PianoNote>(), FrameworkPropertyMetadataOptions.AffectsRender, OnNotesChanged));
+
+    public static readonly DependencyProperty IsEditableProperty = DependencyProperty.Register(
+        nameof(IsEditable), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(true));
+
+    public static readonly DependencyProperty GridSecondsProperty = DependencyProperty.Register(
+        nameof(GridSeconds), typeof(double), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(0.125));
+
+    /// <summary>Allow click-to-select, drag-to-move, double-click-to-add and Delete to remove notes.</summary>
+    public bool IsEditable
+    {
+        get => (bool)GetValue(IsEditableProperty);
+        set => SetValue(IsEditableProperty, value);
+    }
+
+    /// <summary>Grid for new notes and for quantizing, in seconds.</summary>
+    public double GridSeconds
+    {
+        get => (double)GetValue(GridSecondsProperty);
+        set => SetValue(GridSecondsProperty, value);
+    }
 
     public static readonly DependencyProperty CurrentTimeProperty = DependencyProperty.Register(
         nameof(CurrentTime), typeof(double), typeof(FallingNotesControl),
@@ -139,6 +166,230 @@ public sealed class FallingNotesControl : FrameworkElement
         set => SetValue(RightHandColorProperty, value);
     }
 
+    /// <summary>Raised when an undoable edit starts (the drag begins, or a click adds/removes a note).</summary>
+    public event EventHandler? EditStarted;
+
+    /// <summary>Raised with the full edited note list, during a drag and once for add/remove.</summary>
+    public event EventHandler<NotesEditedEventArgs>? NotesEdited;
+
+    /// <summary>Raised when an edit is finished and playback can pick up the new notes.</summary>
+    public event EventHandler? EditCompleted;
+
+    private PianoNote? _selectedNote;
+    private PianoNote? _dragOriginNote;
+    private PianoNote? _dragNote;
+    private Point _dragStartPoint;
+    private bool _isDragging;
+
+    private static readonly Pen SelectionPen = CreateSelectionPen();
+
+    public FallingNotesControl()
+    {
+        Focusable = true;
+    }
+
+    private static Pen CreateSelectionPen()
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(255, 255, 255)), 2);
+        pen.Freeze();
+        return pen;
+    }
+
+    private static void OnNotesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var control = (FallingNotesControl)d;
+        if (control._selectedNote != null &&
+            (e.NewValue is not IReadOnlyList<PianoNote> notes ||
+             !notes.Any(n => ReferenceEquals(n, control._selectedNote))))
+        {
+            control._selectedNote = null;
+        }
+
+        control.InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (!IsEditable || Notes.Count == 0)
+            return;
+
+        Focus();
+        var point = e.GetPosition(this);
+        var hit = HitTestNote(point);
+        if (hit != null)
+        {
+            _selectedNote = hit;
+            _dragOriginNote = hit;
+            _dragNote = hit;
+            _dragStartPoint = point;
+            _isDragging = false;
+            CaptureMouse();
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            AddNoteAt(point);
+            e.Handled = true;
+            return;
+        }
+
+        if (_selectedNote != null)
+        {
+            _selectedNote = null;
+            InvalidateVisual();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_dragNote == null || _dragOriginNote == null || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var point = e.GetPosition(this);
+        if (!_isDragging)
+        {
+            if (Math.Abs(point.X - _dragStartPoint.X) < 4 && Math.Abs(point.Y - _dragStartPoint.Y) < 4)
+                return;
+
+            _isDragging = true;
+            EditStarted?.Invoke(this, EventArgs.Empty);
+        }
+
+        var deltaSeconds = -(point.Y - _dragStartPoint.Y) / Math.Max(1, NoteSpeed);
+        var start = _dragOriginNote.StartTimeSeconds + deltaSeconds;
+        var noteNumber = NoteNumberAt(point.X, _dragNote.NoteNumber);
+        var moved = NoteEditor.MoveNote(_dragNote, noteNumber, start);
+        var updated = NoteEditor.Replace(Notes, _dragNote, moved);
+
+        _dragNote = moved;
+        _selectedNote = moved;
+        NotesEdited?.Invoke(this, new NotesEditedEventArgs(updated, "Move note"));
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        EndDrag();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        EndDrag();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete && _selectedNote != null && IsEditable)
+        {
+            var removed = _selectedNote;
+            _selectedNote = null;
+            _dragNote = null;
+            _dragOriginNote = null;
+            InvalidateVisual();
+
+            EditStarted?.Invoke(this, EventArgs.Empty);
+            NotesEdited?.Invoke(this, new NotesEditedEventArgs(NoteEditor.Remove(Notes, removed), "Delete note"));
+            EditCompleted?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+            return;
+        }
+
+        base.OnKeyDown(e);
+    }
+
+    private void EndDrag()
+    {
+        if (IsMouseCaptured && Mouse.LeftButton != MouseButtonState.Pressed)
+            ReleaseMouseCapture();
+
+        var wasDragging = _isDragging;
+        _isDragging = false;
+        _dragNote = null;
+        _dragOriginNote = null;
+
+        if (wasDragging)
+            EditCompleted?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void AddNoteAt(Point point)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0)
+            return;
+
+        var keys = PianoLayout.Compute(ActualWidth, ActualHeight);
+        if (keys.Count == 0)
+            return;
+
+        var noteNumber = keys.OrderBy(k => Math.Abs(point.X - (k.X + k.Width / 2))).First().NoteNumber;
+        var time = CurrentTime + (ActualHeight - point.Y) / Math.Max(1, NoteSpeed);
+        var grid = Math.Max(0.01, GridSeconds);
+        var added = NoteEditor.CreateNote(noteNumber, NoteEditor.SnapToGrid(time, grid), grid);
+
+        _selectedNote = added;
+        EditStarted?.Invoke(this, EventArgs.Empty);
+        NotesEdited?.Invoke(this, new NotesEditedEventArgs(NoteEditor.Add(Notes, added), "Add note"));
+        EditCompleted?.Invoke(this, EventArgs.Empty);
+        InvalidateVisual();
+    }
+
+    private int NoteNumberAt(double x, int fallback)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0)
+            return fallback;
+
+        var keys = PianoLayout.Compute(ActualWidth, ActualHeight);
+        return keys.Count == 0
+            ? fallback
+            : keys.OrderBy(k => Math.Abs(x - (k.X + k.Width / 2))).First().NoteNumber;
+    }
+
+    /// <summary>
+    /// The note under a point: the one drawn on top (closest to the keyboard) when notes overlap.
+    /// </summary>
+    private PianoNote? HitTestNote(Point point)
+    {
+        double width = ActualWidth;
+        double height = ActualHeight;
+        if (width <= 0 || height <= 0)
+            return null;
+
+        var keys = PianoLayout.Compute(width, height);
+        var keyByNote = keys.ToDictionary(k => k.NoteNumber);
+        PianoNote? best = null;
+        double bestBottom = double.MaxValue;
+
+        foreach (var note in Notes)
+        {
+            if (!keyByNote.TryGetValue(note.NoteNumber, out var key))
+                continue;
+
+            double bottomY = height - (note.StartTimeSeconds - CurrentTime) * NoteSpeed;
+            double topY = bottomY - note.DurationSeconds * NoteSpeed;
+            double visibleTop = Math.Max(0, topY);
+            double visibleBottom = Math.Min(height, bottomY);
+            if (visibleBottom <= visibleTop)
+                continue;
+
+            var rect = new Rect(key.X + 1, visibleTop, Math.Max(1, key.Width - 2), visibleBottom - visibleTop);
+            if (point.X < rect.X - 2 || point.X > rect.Right + 2 || point.Y < rect.Y - 2 || point.Y > rect.Bottom + 2)
+                continue;
+
+            if (bottomY < bestBottom)
+            {
+                best = note;
+                bestBottom = bottomY;
+            }
+        }
+
+        return best;
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         double width = ActualWidth;
@@ -212,6 +463,9 @@ public sealed class FallingNotesControl : FrameworkElement
                 5, 5);
 
             dc.DrawRoundedRectangle(gradientBrush, null, noteRect, 3, 3);
+
+            if (IsEditable && ReferenceEquals(note, _selectedNote))
+                dc.DrawRoundedRectangle(null, SelectionPen, Inflate(noteRect, 2), 4, 4);
         }
 
         if (ShowEffects)

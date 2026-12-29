@@ -12,6 +12,7 @@ using SeeMusicClone.Core.Batch;
 using SeeMusicClone.Core.Analysis;
 using SeeMusicClone.Core.Audio;
 using SeeMusicClone.Core.Audio.Transcription;
+using SeeMusicClone.Core.Editing;
 using SeeMusicClone.Core.Media;
 using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
@@ -43,6 +44,13 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly List<PianoNote> _waitingNotes = new();
     private bool _isWaitingForKeys;
     private const double WaitChordWindowSeconds = 0.08;
+
+    // Note editor history (full note lists before/after each edit) and whether the loaded song's
+    // notes differ from its file, in which case playback plays the edited notes.
+    private readonly List<IReadOnlyList<PianoNote>> _undoNotes = new();
+    private readonly List<IReadOnlyList<PianoNote>> _redoNotes = new();
+    private const int MaxUndoSteps = 50;
+    private bool _notesEdited;
     private readonly AudioFileTranscriber _melodyTranscriber = new();
     private TranskunTranscriber? _transkunTranscriber;
     private readonly DispatcherTimer _uiTimer;
@@ -91,7 +99,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool CanChangePlaybackSpeed => !IsAnalyzingAudio && !IsPlayingRecording;
 
     /// <summary>True when the loaded song is heard as its original recording.</summary>
-    private bool IsPlayingRecording => Song?.SourceType == SongSourceType.Audio && !PlayPianoSound;
+    private bool IsPlayingRecording => !_notesEdited && Song?.SourceType == SongSourceType.Audio && !PlayPianoSound;
 
     private bool _playPianoSound;
     /// <summary>
@@ -204,6 +212,20 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string LoopStatusDisplay => _practiceLoop.IsRangeSet
         ? $"{FormatTime(_practiceLoop.StartSeconds!.Value)} - {FormatTime(_practiceLoop.EndSeconds!.Value)}"
         : "A-B not set";
+
+    public IReadOnlyList<QuantizeGridOption> QuantizeGrids { get; } =
+    [
+        new("1/4 (120 BPM)", 0.5),
+        new("1/8 (120 BPM)", 0.25),
+        new("1/16 (120 BPM)", 0.125)
+    ];
+
+    private QuantizeGridOption _selectedQuantizeGrid;
+    public QuantizeGridOption SelectedQuantizeGrid
+    {
+        get => _selectedQuantizeGrid;
+        set => SetField(ref _selectedQuantizeGrid, value);
+    }
 
     public ObservableCollection<AudioInputDevice> AudioInputDevices { get; } = new();
 
@@ -875,6 +897,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand SetLoopStartCommand { get; }
     public RelayCommand SetLoopEndCommand { get; }
     public RelayCommand ClearLoopCommand { get; }
+    public RelayCommand UndoNotesCommand { get; }
+    public RelayCommand RedoNotesCommand { get; }
+    public RelayCommand QuantizeNotesCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
 
@@ -883,6 +908,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public MainViewModel()
     {
         LoadUserSettings();
+        _selectedQuantizeGrid = QuantizeGrids[2];
 
         OpenFileCommand = new RelayCommand(_ => OpenFile());
         PlayPauseCommand = new RelayCommand(_ => TogglePlayPause(), _ => Song != null && !IsAnalyzingAudio);
@@ -919,6 +945,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SetLoopStartCommand = new RelayCommand(_ => SetLoopStart(), _ => Song != null);
         SetLoopEndCommand = new RelayCommand(_ => SetLoopEnd(), _ => Song != null);
         ClearLoopCommand = new RelayCommand(_ => ClearLoop(), _ => _practiceLoop.IsRangeSet || IsLoopEnabled);
+        UndoNotesCommand = new RelayCommand(_ => UndoNoteEdit(), _ => _undoNotes.Count > 0);
+        RedoNotesCommand = new RelayCommand(_ => RedoNoteEdit(), _ => _redoNotes.Count > 0);
+        QuantizeNotesCommand = new RelayCommand(_ => QuantizeNotes(), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
 
@@ -1454,6 +1483,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _practiceLoop.Clear();
         IsLoopEnabled = false;
         RaiseLoopChanged();
+        _notesEdited = false;
+        _undoNotes.Clear();
+        _redoNotes.Clear();
+        CommandManager.InvalidateRequerySuggested();
         VideoTitle = Path.GetFileNameWithoutExtension(song.FileName);
     }
 
@@ -1462,7 +1495,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         if (Song == null) return;
         _playback.SoundFontPath = EffectiveSoundFontPath;
-        if (Song.SourceType == SongSourceType.Audio && PlayPianoSound)
+        // Edited notes, or a recording heard as piano, play from the notes rather than the file.
+        if (_notesEdited || (Song.SourceType == SongSourceType.Audio && PlayPianoSound))
             _playback.LoadNotes(Song.Notes, sustainPedal: Song.SustainPedal);
         else
             _playback.Load(Song.FilePath);
@@ -1957,6 +1991,132 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RaiseScoreChanged();
         CheckWaitComplete();
         return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.Value.DeltaSeconds)}";
+    }
+
+    /// <summary>Starts an undoable note edit: the current notes become the undo step.</summary>
+    public void BeginNoteEdit()
+    {
+        if (Song == null)
+            return;
+
+        _undoNotes.Add(Song.Notes.ToList());
+        if (_undoNotes.Count > MaxUndoSteps)
+            _undoNotes.RemoveAt(0);
+        _redoNotes.Clear();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Shows an edited note list straight away (called on every drag step).</summary>
+    public void ApplyNoteEdit(IReadOnlyList<PianoNote> notes, string action)
+    {
+        if (Song == null)
+            return;
+
+        var sorted = notes.OrderBy(n => n.StartTimeSeconds).ThenBy(n => n.NoteNumber).ToList();
+        var duration = Math.Max(Song.DurationSeconds, sorted.Count > 0 ? sorted.Max(n => n.EndTimeSeconds) : 0);
+        _notesEdited = true;
+        Song = new MidiSong
+        {
+            FilePath = Song.FilePath,
+            Notes = sorted,
+            DurationSeconds = duration,
+            SourceType = Song.SourceType,
+            SustainPedal = Song.SustainPedal,
+            SourceVideoPath = Song.SourceVideoPath
+        };
+        OnPropertyChanged(nameof(Notes));
+        _scoreTracker.Reset(sorted);
+        RaiseScoreChanged();
+        StatusText = $"{action}: {sorted.Count} notes.";
+    }
+
+    /// <summary>Finishes a note edit and lets playback pick up the edited notes.</summary>
+    public void CompleteNoteEdit()
+    {
+        if (Song == null || !_notesEdited)
+            return;
+
+        ReloadPlaybackForEditedNotes();
+    }
+
+    private void UndoNoteEdit()
+    {
+        if (_undoNotes.Count == 0 || Song == null)
+            return;
+
+        _redoNotes.Add(Song.Notes.ToList());
+        var previous = _undoNotes[^1];
+        _undoNotes.RemoveAt(_undoNotes.Count - 1);
+        RestoreNotes(previous);
+        StatusText = $"Undid note edit: {Song.Notes.Count} notes.";
+    }
+
+    private void RedoNoteEdit()
+    {
+        if (_redoNotes.Count == 0 || Song == null)
+            return;
+
+        _undoNotes.Add(Song.Notes.ToList());
+        var next = _redoNotes[^1];
+        _redoNotes.RemoveAt(_redoNotes.Count - 1);
+        RestoreNotes(next);
+        StatusText = $"Redid note edit: {Song.Notes.Count} notes.";
+    }
+
+    private void RestoreNotes(IReadOnlyList<PianoNote> notes)
+    {
+        if (Song == null)
+            return;
+
+        var duration = Math.Max(Song.DurationSeconds, notes.Count > 0 ? notes.Max(n => n.EndTimeSeconds) : 0);
+        _notesEdited = true;
+        Song = new MidiSong
+        {
+            FilePath = Song.FilePath,
+            Notes = notes.ToList(),
+            DurationSeconds = duration,
+            SourceType = Song.SourceType,
+            SustainPedal = Song.SustainPedal,
+            SourceVideoPath = Song.SourceVideoPath
+        };
+        OnPropertyChanged(nameof(Notes));
+        _scoreTracker.Reset(notes);
+        RaiseScoreChanged();
+        ReloadPlaybackForEditedNotes();
+    }
+
+    private void QuantizeNotes()
+    {
+        if (Song is not { Notes.Count: > 0 })
+            return;
+
+        var grid = SelectedQuantizeGrid;
+        BeginNoteEdit();
+        ApplyNoteEdit(NoteEditor.Quantize(Song.Notes, grid.Seconds), $"Quantized to {grid.DisplayName}");
+        CompleteNoteEdit();
+    }
+
+    /// <summary>Reloads playback from the edited notes, keeping the position and play state.</summary>
+    private void ReloadPlaybackForEditedNotes()
+    {
+        if (Song == null)
+            return;
+
+        bool wasPlaying = IsPlaying;
+        double position = Math.Clamp(CurrentTime, 0, Song.DurationSeconds);
+        CancelWaitForKeys();
+        _playback.Stop();
+        _uiTimer.Stop();
+        IsPlaying = false;
+        LoadPlayback();
+        _playback.Speed = PlaybackSpeed;
+        _playback.CurrentTimeSeconds = position;
+        if (wasPlaying)
+        {
+            _playback.Play();
+            _uiTimer.Start();
+            IsPlaying = true;
+        }
     }
 
     private void SetLoopStart()

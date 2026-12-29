@@ -19,6 +19,8 @@
         <KeyBinding Key="Escape" Command="{Binding StopCommand}"/>
         <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
         <KeyBinding Key="Right" Modifiers="Control" Command="{Binding SeekForwardCommand}"/>
+        <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoNotesCommand}"/>
+        <KeyBinding Key="Y" Modifiers="Control" Command="{Binding RedoNotesCommand}"/>
     </Window.InputBindings>
 
     <Window.Resources>
@@ -688,6 +690,37 @@
                             </WrapPanel>
                             <WrapPanel>
                                 <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Edit notes" Style="{StaticResource FieldLabel}"/>
+                                    <Button Content="Undo"
+                                            Command="{Binding UndoNotesCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Undo the last note edit (Ctrl+Z)"
+                                            Margin="0,0,4,0"/>
+                                    <Button Content="Redo"
+                                            Command="{Binding RedoNotesCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Redo the undone note edit (Ctrl+Y)"
+                                            Margin="0,0,4,0"/>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Quantize" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox ItemsSource="{Binding QuantizeGrids}"
+                                              SelectedItem="{Binding SelectedQuantizeGrid}"
+                                              DisplayMemberPath="DisplayName"
+                                              Width="120"
+                                              ToolTip="Grid for quantizing and for the notes you add"
+                                              Margin="0,0,8,0"/>
+                                    <Button Content="Quantize"
+                                            Command="{Binding QuantizeNotesCommand}"
+                                            Style="{StaticResource QuietButton}"
+                                            ToolTip="Snap every note's start and length to the grid"/>
+                                </StackPanel>
+                                <TextBlock Text="In the falling notes: click selects a note, drag moves it, double-click adds one, Delete removes it."
+                                           Style="{StaticResource MutedText}"
+                                           VerticalAlignment="Center"/>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Field}">
                                     <TextBlock Text="Detected" Style="{StaticResource FieldLabel}"/>
                                     <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
                                         <TextBlock Text="{Binding DetectedNoteDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
@@ -812,6 +845,7 @@
                                           RightHandColor="{Binding RightHandColor}"
                                           NoteJudgements="{Binding NoteJudgements}"
                                           ShowEffects="{Binding ShowEffects}"
+                                          GridSeconds="{Binding SelectedQuantizeGrid.Seconds}"
                                           BackgroundImagePath="{Binding BackgroundImagePath}"
                                           WatermarkText="{Binding WatermarkText}"/>
 
