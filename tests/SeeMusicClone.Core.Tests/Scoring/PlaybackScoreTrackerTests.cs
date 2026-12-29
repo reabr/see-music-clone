@@ -123,6 +123,34 @@ public class PlaybackScoreTrackerTests
     }
 
     [Fact]
+    public void ResetRange_PutsOnlyTheLoopNotesBackToPending()
+    {
+        var tracker = new PlaybackScoreTracker();
+        var before = Note(60, 0.5);
+        var inside = Note(62, 1.0);
+        var insideMissed = Note(64, 1.5);
+        var after = Note(65, 3.0);
+        tracker.Reset(new[] { before, inside, insideMissed, after });
+
+        tracker.MatchNote(60, 0.5, 0.1);
+        tracker.MatchNote(62, 1.0, 0.1);
+        tracker.AdvanceTime(2.0, graceSeconds: 0.1); // 64 missed, 65 still pending (starts at 3.0)
+
+        tracker.ResetRange(0.9, 2.5);
+
+        Assert.Equal(NoteJudgement.Hit, tracker.Judgements[before]);
+        Assert.Equal(NoteJudgement.Pending, tracker.Judgements[inside]);
+        Assert.Equal(NoteJudgement.Pending, tracker.Judgements[insideMissed]);
+        Assert.Equal(NoteJudgement.Pending, tracker.Judgements[after]);
+        Assert.Equal(1, tracker.HitCount);
+        Assert.Equal(0, tracker.MissedCount);
+
+        // The looped notes can be hit and missed again.
+        Assert.Same(inside, tracker.MatchNote(62, 1.0, 0.1)?.Note);
+        Assert.Equal(2, tracker.HitCount);
+    }
+
+    [Fact]
     public void AdvanceTime_MarksAPendingNoteMissedAfterItsGracePeriod()
     {
         var tracker = new PlaybackScoreTracker();

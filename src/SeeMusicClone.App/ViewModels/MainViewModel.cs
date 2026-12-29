@@ -17,6 +17,7 @@ using SeeMusicClone.Core.Midi;
 using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Notation;
 using SeeMusicClone.Core.Playback;
+using SeeMusicClone.Core.Practice;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
 using Forms = System.Windows.Forms;
@@ -38,6 +39,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly MidiKeyboardListener _midiKeyboardListener = new();
     private readonly HashSet<int> _pressedMidiNotes = new();
     private readonly PlaybackScoreTracker _scoreTracker = new();
+    private readonly PracticeLoop _practiceLoop = new();
+    private readonly List<PianoNote> _waitingNotes = new();
+    private bool _isWaitingForKeys;
+    private const double WaitChordWindowSeconds = 0.08;
     private readonly AudioFileTranscriber _melodyTranscriber = new();
     private TranskunTranscriber? _transkunTranscriber;
     private readonly DispatcherTimer _uiTimer;
@@ -165,6 +170,40 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public string ListenButtonText => IsListeningForAudio ? "Stop Listening" : "Start Listening";
     public bool CanSelectAudioInputDevice => !IsListeningForAudio;
+
+    private bool _waitForKeys;
+    /// <summary>Learn mode: playback pauses on each note (and chord) until the player plays it.</summary>
+    public bool WaitForKeys
+    {
+        get => _waitForKeys;
+        set
+        {
+            if (SetField(ref _waitForKeys, value))
+            {
+                if (!value)
+                    CancelWaitForKeys();
+                SaveUserSettings();
+            }
+        }
+    }
+
+    private bool _isLoopEnabled;
+    public bool IsLoopEnabled
+    {
+        get => _isLoopEnabled;
+        set
+        {
+            if (SetField(ref _isLoopEnabled, value))
+            {
+                _practiceLoop.IsEnabled = value;
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public string LoopStatusDisplay => _practiceLoop.IsRangeSet
+        ? $"{FormatTime(_practiceLoop.StartSeconds!.Value)} - {FormatTime(_practiceLoop.EndSeconds!.Value)}"
+        : "A-B not set";
 
     public ObservableCollection<AudioInputDevice> AudioInputDevices { get; } = new();
 
@@ -833,6 +872,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand RefreshAudioDevicesCommand { get; }
     public RelayCommand ToggleMidiKeyboardCommand { get; }
     public RelayCommand RefreshMidiKeyboardsCommand { get; }
+    public RelayCommand SetLoopStartCommand { get; }
+    public RelayCommand SetLoopEndCommand { get; }
+    public RelayCommand ClearLoopCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
 
@@ -874,6 +916,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         RefreshMidiKeyboardsCommand = new RelayCommand(
             _ => RefreshMidiKeyboardDevices(),
             _ => !IsListeningForMidiKeyboard && !IsAnalyzingAudio);
+        SetLoopStartCommand = new RelayCommand(_ => SetLoopStart(), _ => Song != null);
+        SetLoopEndCommand = new RelayCommand(_ => SetLoopEnd(), _ => Song != null);
+        ClearLoopCommand = new RelayCommand(_ => ClearLoop(), _ => _practiceLoop.IsRangeSet || IsLoopEnabled);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
 
@@ -1090,6 +1135,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return $"{pitch.NoteName} no match at {FormatTime(hitTime)}";
 
         RaiseScoreChanged();
+        CheckWaitComplete();
         return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.Value.DeltaSeconds)}";
     }
 
@@ -1384,6 +1430,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _playback.Stop();
         _uiTimer.Stop();
         IsPlaying = false;
+        CancelWaitForKeys();
         Song = song;
         LoadPlayback();
 
@@ -1404,6 +1451,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(song.Notes);
         RaiseScoreChanged();
+        _practiceLoop.Clear();
+        IsLoopEnabled = false;
+        RaiseLoopChanged();
         VideoTitle = Path.GetFileNameWithoutExtension(song.FileName);
     }
 
@@ -1439,12 +1489,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         if (IsPlaying)
         {
+            CancelWaitForKeys();
             _playback.Pause();
             _uiTimer.Stop();
             IsPlaying = false;
         }
         else
         {
+            CancelWaitForKeys();
             if (CurrentTime >= Song.DurationSeconds - 0.01)
                 SeekTo(0);
 
@@ -1459,6 +1511,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         if (!IsPlaying) return;
 
+        CancelWaitForKeys();
         _playback.Pause();
         _uiTimer.Stop();
         IsPlaying = false;
@@ -1478,6 +1531,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _scoreTracker.AdvanceTime(scoreTime, TimingToleranceMs / 1000.0);
             RaiseScoreChanged();
         }
+
+        if (IsPlaying && _practiceLoop.ReachedEnd(CurrentTime))
+            JumpToLoopStart();
+
+        if (IsPlaying && WaitForKeys && (IsListeningForMidiKeyboard || IsListeningForAudio))
+            PauseForNextNote();
 
         if (Song != null && CurrentTime >= Song.DurationSeconds)
         {
@@ -1827,6 +1886,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
 
         var clampedSeconds = Math.Clamp(seconds, 0, Song.DurationSeconds);
+        CancelWaitForKeys();
         _playback.CurrentTimeSeconds = clampedSeconds;
         SetCurrentTime(clampedSeconds);
         TimeAdvanced?.Invoke(this, EventArgs.Empty);
@@ -1895,7 +1955,124 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             return $"{pitch.NoteName} no match at {FormatTime(correctedHitTime)}";
 
         RaiseScoreChanged();
+        CheckWaitComplete();
         return $"{pitch.NoteName} matched {FormatSignedMilliseconds(match.Value.DeltaSeconds)}";
+    }
+
+    private void SetLoopStart()
+    {
+        _practiceLoop.SetStart(CurrentTime);
+        RaiseLoopChanged();
+        StatusText = _practiceLoop.EndSeconds.HasValue
+            ? $"Looping {LoopStatusDisplay}."
+            : $"Loop start set to {FormatTime(_practiceLoop.StartSeconds!.Value)}. Move to the end of the section and click Set B.";
+    }
+
+    private void SetLoopEnd()
+    {
+        if (!_practiceLoop.SetEnd(CurrentTime))
+        {
+            StatusText = $"Set B is at {FormatTime(CurrentTime)}; it must be after Set A. Move the playhead later and click Set B again.";
+            return;
+        }
+
+        IsLoopEnabled = true;
+        RaiseLoopChanged();
+        StatusText = $"Looping {LoopStatusDisplay}.";
+    }
+
+    private void ClearLoop()
+    {
+        _practiceLoop.Clear();
+        IsLoopEnabled = false;
+        RaiseLoopChanged();
+        StatusText = GetIdleStatusText();
+    }
+
+    private void RaiseLoopChanged()
+    {
+        OnPropertyChanged(nameof(LoopStatusDisplay));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Jumps back to A and makes the loop section ready to be scored again.</summary>
+    private void JumpToLoopStart()
+    {
+        var start = _practiceLoop.StartSeconds ?? 0;
+        var end = _practiceLoop.EndSeconds ?? Song?.DurationSeconds ?? 0;
+        CancelWaitForKeys();
+        _scoreTracker.ResetRange(start, end);
+        RaiseScoreChanged();
+        SeekTo(start);
+    }
+
+    /// <summary>
+    /// Wait for keys: pauses playback when the next pending score note is reached, until the
+    /// player plays it (all notes of a chord together) on the MIDI keyboard or microphone.
+    /// </summary>
+    private void PauseForNextNote()
+    {
+        if (_isWaitingForKeys || Song == null)
+            return;
+
+        PianoNote? next = null;
+        foreach (var (note, judgement) in _scoreTracker.Judgements)
+        {
+            if (judgement != NoteJudgement.Pending)
+                continue;
+            if (next == null || note.StartTimeSeconds < next.StartTimeSeconds)
+                next = note;
+        }
+
+        if (next == null || CurrentTime < next.StartTimeSeconds)
+            return;
+
+        _waitingNotes.Clear();
+        foreach (var (note, judgement) in _scoreTracker.Judgements)
+        {
+            if (judgement == NoteJudgement.Pending &&
+                note.StartTimeSeconds >= next.StartTimeSeconds &&
+                note.StartTimeSeconds - next.StartTimeSeconds <= WaitChordWindowSeconds)
+            {
+                _waitingNotes.Add(note);
+            }
+        }
+
+        if (_waitingNotes.Count == 0)
+            return;
+
+        _isWaitingForKeys = true;
+        _playback.Pause();
+        _uiTimer.Stop();
+        IsPlaying = false;
+        StatusText = $"Waiting for {string.Join(" + ", _waitingNotes.Select(n => PitchDetectionResult.GetNoteName(n.NoteNumber)))} — play it to continue.";
+    }
+
+    private void CheckWaitComplete()
+    {
+        if (!_isWaitingForKeys)
+            return;
+
+        foreach (var note in _waitingNotes)
+        {
+            if (_scoreTracker.Judgements[note] != NoteJudgement.Hit)
+                return;
+        }
+
+        CancelWaitForKeys();
+        if (Song == null)
+            return;
+
+        StatusText = "All keys played — continuing.";
+        _playback.Play();
+        _uiTimer.Start();
+        IsPlaying = true;
+    }
+
+    private void CancelWaitForKeys()
+    {
+        _isWaitingForKeys = false;
+        _waitingNotes.Clear();
     }
 
     private static string GetRealtimeDebugText(PitchDetectionResult? pitch)
@@ -2008,6 +2185,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 CleanUpPianoNotes = savedCleanUp;
             if (settings?.UseGpuTranscription is { } savedUseGpu)
                 _useGpuTranscription = savedUseGpu;
+            if (settings?.WaitForKeys is { } savedWaitForKeys)
+                _waitForKeys = savedWaitForKeys;
 
             if (settings?.MinimumNoteLengthMs is { } savedMinimumNoteLengthMs)
                 MinimumNoteLengthMs = Math.Clamp(savedMinimumNoteLengthMs, 0, 400);
@@ -2057,7 +2236,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 FrameThreshold = FrameThreshold,
                 MinimumNoteLengthMs = MinimumNoteLengthMs,
                 CleanUpPianoNotes = CleanUpPianoNotes,
-                UseGpuTranscription = UseGpuTranscription
+                UseGpuTranscription = UseGpuTranscription,
+                WaitForKeys = WaitForKeys
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -2165,5 +2345,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? CleanUpPianoNotes { get; set; }
 
         public bool? UseGpuTranscription { get; set; }
+
+        public bool? WaitForKeys { get; set; }
     }
 }

@@ -372,6 +372,33 @@
                                 </Border>
                             </StackPanel>
 
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Loop" Style="{StaticResource FieldLabel}"/>
+                                <CheckBox Content="A-B"
+                                          IsChecked="{Binding IsLoopEnabled}"
+                                          VerticalAlignment="Center"
+                                          ToolTip="Repeat the section from Set A to Set B while practising"
+                                          Margin="0,0,8,0"/>
+                                <Button Content="Set A"
+                                        Command="{Binding SetLoopStartCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Set the loop start at the current position"
+                                        Margin="0,0,4,0"/>
+                                <Button Content="Set B"
+                                        Command="{Binding SetLoopEndCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Set the loop end at the current position"
+                                        Margin="0,0,8,0"/>
+                                <Border Style="{StaticResource ValueBadge}" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding LoopStatusDisplay}"
+                                               HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                                <Button Content="Clear"
+                                        Command="{Binding ClearLoopCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Remove the loop"/>
+                            </StackPanel>
+
                             <CheckBox Content="Piano sound"
                                       IsChecked="{Binding PlayPianoSound}"
                                       IsEnabled="{Binding CanPlayPianoSound}"
@@ -650,6 +677,13 @@
                                         <TextBlock Text="{Binding AudioInputLatencyDisplay}"
                                                    HorizontalAlignment="Center" FontFamily="Consolas"/>
                                     </Border>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Learn mode" Style="{StaticResource FieldLabel}"/>
+                                    <CheckBox Content="Wait for keys"
+                                              IsChecked="{Binding WaitForKeys}"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Playback pauses on each note (and chord) until you play it on the MIDI keyboard or into the microphone. Needs listening on one of them."/>
                                 </StackPanel>
                             </WrapPanel>
                             <WrapPanel>

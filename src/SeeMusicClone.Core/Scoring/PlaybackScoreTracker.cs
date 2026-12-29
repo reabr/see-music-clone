@@ -63,6 +63,33 @@ public sealed class PlaybackScoreTracker
         return best;
     }
 
+    /// <summary>
+    /// Puts the notes starting inside [<paramref name="startSeconds"/>, <paramref name="endSeconds"/>)
+    /// back to pending so a repeated practice loop can be played and scored again.
+    /// </summary>
+    public void ResetRange(double startSeconds, double endSeconds)
+    {
+        foreach (var note in _judgements.Keys.ToList())
+        {
+            if (note.StartTimeSeconds < startSeconds || note.StartTimeSeconds >= endSeconds)
+                continue;
+
+            switch (_judgements[note])
+            {
+                case NoteJudgement.Hit:
+                    HitCount--;
+                    break;
+                case NoteJudgement.Missed:
+                    MissedCount--;
+                    break;
+                default:
+                    continue;
+            }
+
+            _judgements[note] = NoteJudgement.Pending;
+        }
+    }
+
     public void AdvanceTime(double currentTimeSeconds, double graceSeconds)
     {
         foreach (var note in _judgements.Keys)

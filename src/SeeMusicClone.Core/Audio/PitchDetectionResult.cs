@@ -17,5 +17,9 @@ public sealed class PitchDetectionResult
 
     public int CentsOffset => (int)Math.Round((ExactMidiNoteNumber - MidiNoteNumber) * 100.0);
 
-    public string NoteName => $"{NoteNames[MidiNoteNumber % 12]}{MidiNoteNumber / 12 - 1}";
+    public string NoteName => GetNoteName(MidiNoteNumber);
+
+    /// <summary>Scientific pitch name of a MIDI note number, e.g. 60 -> "C4".</summary>
+    public static string GetNoteName(int midiNoteNumber) =>
+        $"{NoteNames[((midiNoteNumber % 12) + 12) % 12]}{midiNoteNumber / 12 - 1}";
 }
