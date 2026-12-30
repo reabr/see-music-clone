@@ -605,6 +605,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showSheetMusic;
+    /// <summary>Show the live score next to the falling notes, following playback.</summary>
+    public bool ShowSheetMusic
+    {
+        get => _showSheetMusic;
+        set
+        {
+            if (SetField(ref _showSheetMusic, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _fitKeyboardToSong = true;
     /// <summary>Exports show only the octaves the song plays, so keys and notes are wider.</summary>
     public bool FitKeyboardToSong
@@ -2535,6 +2547,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowEffects = savedShowEffects;
             if (settings?.ShowFingerNumbers is { } savedShowFingerNumbers)
                 ShowFingerNumbers = savedShowFingerNumbers;
+            if (settings?.ShowSheetMusic is { } savedShowSheetMusic)
+                ShowSheetMusic = savedShowSheetMusic;
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
 
@@ -2603,6 +2617,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 AudiverisPath = _audiverisPath,
                 NoteLabelStyle = SelectedNoteLabelStyle.Style.ToString(),
                 ShowFingerNumbers = ShowFingerNumbers,
+                ShowSheetMusic = ShowSheetMusic,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
@@ -2706,6 +2721,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowNoteLabels { get; set; }
 
         public bool? ShowFingerNumbers { get; set; }
+
+        public bool? ShowSheetMusic { get; set; }
 
         public bool? ShowEffects { get; set; }
 

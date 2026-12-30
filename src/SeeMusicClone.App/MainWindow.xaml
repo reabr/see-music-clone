@@ -474,6 +474,10 @@
                                       IsChecked="{Binding ShowFingerNumbers}"
                                       Margin="0,4,20,4"
                                       ToolTip="Show a suggested finger on each falling note (1 = thumb ... 5 = little finger), live and in exports"/>
+                            <CheckBox Content="Sheet music"
+                                      IsChecked="{Binding ShowSheetMusic}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Show the score next to the falling notes: the measure being played on treble and bass staves, with the notes sounding now lit in their hand colour and a play line moving across the bar"/>
                             <CheckBox Content="Effects"
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
@@ -870,8 +874,13 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="150"/>
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
             <Border Grid.RowSpan="2"
+                    Grid.ColumnSpan="2"
                     Background="{StaticResource SurfaceAltBrush}"
                     BorderBrush="{StaticResource BorderBrush2}"
                     BorderThickness="1"
@@ -892,7 +901,20 @@
                                           BackgroundImagePath="{Binding BackgroundImagePath}"
                                           WatermarkText="{Binding WatermarkText}"/>
 
+            <Border Grid.Row="0"
+                    Grid.Column="1"
+                    Width="420"
+                    Margin="6,1,1,6"
+                    Visibility="{Binding ShowSheetMusic, Converter={StaticResource BoolToVisibility}}">
+                <controls:SheetMusicControl x:Name="SheetMusic"
+                                            Notes="{Binding Notes}"
+                                            CurrentTime="{Binding VisualTime}"
+                                            LeftHandColor="{Binding LeftHandColor}"
+                                            RightHandColor="{Binding RightHandColor}"/>
+            </Border>
+
             <Border Grid.Row="1"
+                    Grid.ColumnSpan="2"
                     Margin="1,0,1,1"
                     Background="#08080A">
                 <controls:PianoKeyboardControl x:Name="Keyboard"

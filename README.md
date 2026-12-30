@@ -21,6 +21,8 @@ YouTube-ready MP4 videos with sound.
 - Note labels on the keys: letter names (C D E), solfège (Do Re Mi), or none, live and in exports
 - Finger numbers: a suggested fingering (1 = thumb ... 5 = little finger) on each falling note,
   live and in exports
+- Live sheet music beside the falling notes: the measure being played on treble and bass staves,
+  notes lit as they sound, with a play line moving across the bar
 - Falling-note visualization synced to MIDI playback
 - Polyphonic piano transcription: turns chords in an audio recording into notes
 - Monophonic transcription mode for voice, whistling, and solo melody instruments
@@ -188,6 +190,20 @@ Under `Export`:
   notes per second, the busiest 3 seconds, chord size, hand jumps and range.
 
 These settings are remembered and also used by `Batch Render`, together with your hand colours.
+
+## Live Sheet Music View
+
+Tick `Sheet music` in the Look tab to show the score beside the falling notes (it is off by
+default and applies to the live view). The panel follows playback: the current measure is
+drawn on a treble staff for the right hand and a bass staff for the left hand, notes sounding
+now are lit in their hand colour, notes already played are dimmed, and upcoming notes are
+bright. A play line sweeps the bar and a thin progress bar shows the measure's position.
+
+The layout uses the same 120 BPM 4/4 grid as `Save MusicXML` (quarter notes of half a second,
+two-second bars), so notes are placed by their real start times: chords share a stem, sharps
+are written on the next letter (C#, F#...), long notes are open and short notes get flags.
+The live score is a guide tied to the falling notes; for the full score with ties, repeats and
+the original tempo use `Save MusicXML` and open it in MuseScore.
 
 ## Sheet Music
 

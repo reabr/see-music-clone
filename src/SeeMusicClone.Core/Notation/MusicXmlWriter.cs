@@ -19,12 +19,6 @@ public static class MusicXmlWriter
     private const int MeasureDivisions = DivisionsPerQuarter * BeatsPerMeasure;
     private static readonly double DivisionSeconds = 60.0 / TempoBpm / DivisionsPerQuarter;
 
-    private static readonly (string Step, int Alter)[] PitchClasses =
-    {
-        ("C", 0), ("C", 1), ("D", 0), ("D", 1), ("E", 0), ("F", 0),
-        ("F", 1), ("G", 0), ("G", 1), ("A", 0), ("A", 1), ("B", 0)
-    };
-
     // Exact note values in divisions: (type, number of dots).
     private static readonly (int Divisions, string Type, int Dots)[] NoteValues =
     {
@@ -157,17 +151,15 @@ public static class MusicXmlWriter
 
     private static void AppendNote(StringBuilder sb, PianoNote note, int duration, bool isChord, int staff, int voice)
     {
-        int pitchClass = ((note.NoteNumber % 12) + 12) % 12;
-        var (step, alter) = PitchClasses[pitchClass];
-        int octave = note.NoteNumber / 12 - 1;
+        var spelling = PitchSpelling.FromNoteNumber(note.NoteNumber);
 
         sb.Append("      <note>");
         if (isChord)
             sb.Append("<chord/>");
-        sb.Append($"<pitch><step>{step}</step>");
-        if (alter != 0)
-            sb.Append($"<alter>{alter}</alter>");
-        sb.Append($"<octave>{octave}</octave></pitch>");
+        sb.Append($"<pitch><step>{spelling.LetterName}</step>");
+        if (spelling.Alter != 0)
+            sb.Append($"<alter>{spelling.Alter}</alter>");
+        sb.Append($"<octave>{spelling.Octave}</octave></pitch>");
         sb.Append($"<duration>{duration}</duration>");
         sb.Append($"<voice>{voice}</voice>");
         if (FindNoteValue(duration) is { } value)
