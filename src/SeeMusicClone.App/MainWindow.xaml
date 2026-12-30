@@ -470,6 +470,10 @@
                                           Width="170"
                                           ToolTip="What the keys are labelled with, live and in exports: letter names (C D E), solfège (Do Re Mi), or none"/>
                             </StackPanel>
+                            <CheckBox Content="Finger numbers"
+                                      IsChecked="{Binding ShowFingerNumbers}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Show a suggested finger on each falling note (1 = thumb ... 5 = little finger), live and in exports"/>
                             <CheckBox Content="Effects"
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
@@ -883,6 +887,7 @@
                                           RightHandColor="{Binding RightHandColor}"
                                           NoteJudgements="{Binding NoteJudgements}"
                                           ShowEffects="{Binding ShowEffects}"
+                                          ShowFingerNumbers="{Binding ShowFingerNumbers}"
                                           GridSeconds="{Binding SelectedQuantizeGrid.Seconds}"
                                           BackgroundImagePath="{Binding BackgroundImagePath}"
                                           WatermarkText="{Binding WatermarkText}"/>

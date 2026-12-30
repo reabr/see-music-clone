@@ -19,6 +19,8 @@ YouTube-ready MP4 videos with sound.
 
 - 88-key piano keyboard with live note highlighting
 - Note labels on the keys: letter names (C D E), solfège (Do Re Mi), or none, live and in exports
+- Finger numbers: a suggested fingering (1 = thumb ... 5 = little finger) on each falling note,
+  live and in exports
 - Falling-note visualization synced to MIDI playback
 - Polyphonic piano transcription: turns chords in an audio recording into notes
 - Monophonic transcription mode for voice, whistling, and solo melody instruments
@@ -164,6 +166,10 @@ the right hand, where the old split at middle C got 22% wrong (left-hand chords 
 
 Under `Export`:
 
+- `Finger numbers` (off by default) - a suggested finger (1 = thumb ... 5 = little finger) on
+  each falling note, live and in exports. Notes struck together get different fingers, the
+  hand only moves as far as it needs to, and scales cross the thumb under or a finger over.
+  The same suggestion is drawn in exported videos and batch renders.
 - `Effects` - shaded, glowing notes, a light burst where each note hits the keys, sparks
   flying up, and a glowing line along the keyboard. The sparks are computed from the time
   alone, so the live view matches the video and re-exports are identical.

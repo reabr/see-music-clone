@@ -1,3 +1,4 @@
+using System.Globalization;
 using SkiaSharp;
 using SeeMusicClone.Core.Analysis;
 using SeeMusicClone.Core.Models;
@@ -32,6 +33,12 @@ public sealed class FrameRenderer : IDisposable
                 NoteLabelStyle = NoteLabelStyle.Letter;
         }
     }
+
+    /// <summary>
+    /// Suggested finger per note (1 = thumb ... 5 = little finger), from <see cref="FingerAssigner"/>,
+    /// drawn on each falling note. Null draws none.
+    /// </summary>
+    public IReadOnlyDictionary<PianoNote, int>? FingerNumbers { get; set; }
 
     /// <summary>Keys drawn across the frame width. Defaults to all 88; narrow it to zoom in.</summary>
     public (int Lowest, int Highest) KeyRange { get; set; } = (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote);
@@ -192,6 +199,12 @@ public sealed class FrameRenderer : IDisposable
         float whiteKeyWidth = (float)keys.Where(k => !k.IsBlack).Average(k => k.Width);
 
         using (var paint = new SKPaint { IsAntialias = true })
+        using (var fingerPaint = FingerNumbers != null
+            ? new SKPaint { IsAntialias = true, Color = SKColors.White, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
+            : null)
+        using (var fingerShadowPaint = FingerNumbers != null
+            ? new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 140), TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
+            : null)
         {
             // Falling notes: a note reaches the keyboard (y = fallAreaHeight) exactly at its StartTime.
             foreach (var note in notes)
@@ -224,6 +237,9 @@ public sealed class FrameRenderer : IDisposable
                     (float)Math.Min(fallAreaHeight, noteBottomY));
                 if (headRect.Height > 0)
                     DrawNoteHead(canvas, paint, headRect, color);
+
+                if (fingerPaint != null && FingerNumbers!.TryGetValue(note, out int finger))
+                    DrawFingerNumber(canvas, headRect, finger, fingerPaint, fingerShadowPaint!);
             }
 
             if (ShowEffects)
@@ -325,6 +341,29 @@ public sealed class FrameRenderer : IDisposable
         paint.Color = SKColors.White;
         canvas.DrawRoundRect(rect, 4, 4, paint);
         paint.Shader = null;
+    }
+
+    /// <summary>
+    /// The suggested finger digit just above the note's bottom edge, where the eye goes as the
+    /// note nears the keys. White with a soft dark offset so it reads on any note colour.
+    /// </summary>
+    private static void DrawFingerNumber(SKCanvas canvas, SKRect noteRect, int finger, SKPaint textPaint, SKPaint shadowPaint)
+    {
+        float fontSize = Math.Clamp(noteRect.Width * 0.62f, 9f, 22f);
+        textPaint.TextSize = fontSize;
+        shadowPaint.TextSize = fontSize;
+        var metrics = textPaint.FontMetrics;
+        float textHeight = metrics.Descent - metrics.Ascent;
+        float pad = fontSize * 0.2f;
+        if (noteRect.Height < textHeight + pad * 2)
+            return;
+
+        string text = finger.ToString(CultureInfo.InvariantCulture);
+        float x = noteRect.MidX;
+        float baseline = noteRect.Bottom - pad - metrics.Descent;
+        float shadowOffset = Math.Max(1f, fontSize * 0.07f);
+        canvas.DrawText(text, x + shadowOffset, baseline + shadowOffset, shadowPaint);
+        canvas.DrawText(text, x, baseline, textPaint);
     }
 
     /// <summary>Light burst where notes meet the keys, plus sparks flying up.</summary>

@@ -8,6 +8,8 @@ using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
 using Color = System.Windows.Media.Color;
+using FontFamily = System.Windows.Media.FontFamily;
+using Brushes = System.Windows.Media.Brushes;
 using Point = System.Windows.Point;
 using Pen = System.Windows.Media.Pen;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -69,6 +71,10 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(ShowEffects), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty ShowFingerNumbersProperty = DependencyProperty.Register(
+        nameof(ShowFingerNumbers), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty BackgroundImagePathProperty = DependencyProperty.Register(
         nameof(BackgroundImagePath), typeof(string), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnBackgroundImagePathChanged));
@@ -82,6 +88,13 @@ public sealed class FallingNotesControl : FrameworkElement
     {
         get => (bool)GetValue(ShowEffectsProperty);
         set => SetValue(ShowEffectsProperty, value);
+    }
+
+    /// <summary>Draw the suggested finger (1 = thumb ... 5 = little finger) on each falling note.</summary>
+    public bool ShowFingerNumbers
+    {
+        get => (bool)GetValue(ShowFingerNumbersProperty);
+        set => SetValue(ShowFingerNumbersProperty, value);
     }
 
     public string? BackgroundImagePath
@@ -181,7 +194,13 @@ public sealed class FallingNotesControl : FrameworkElement
     private Point _dragStartPoint;
     private bool _isDragging;
 
+    // Suggested fingers for the current notes; computed when finger numbers are shown, cleared when the notes change.
+    private IReadOnlyDictionary<PianoNote, int>? _fingerNumbers;
+
     private static readonly Pen SelectionPen = CreateSelectionPen();
+    private static readonly Typeface FingerTypeface =
+        new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    private static readonly System.Windows.Media.Brush FingerShadowBrush = CreateFrozenBrush(Color.FromArgb(140, 0, 0, 0));
 
     public FallingNotesControl()
     {
@@ -195,6 +214,13 @@ public sealed class FallingNotesControl : FrameworkElement
         return pen;
     }
 
+    private static System.Windows.Media.Brush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private static void OnNotesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var control = (FallingNotesControl)d;
@@ -205,6 +231,7 @@ public sealed class FallingNotesControl : FrameworkElement
             control._selectedNote = null;
         }
 
+        control._fingerNumbers = null;
         control.InvalidateVisual();
     }
 
@@ -401,6 +428,8 @@ public sealed class FallingNotesControl : FrameworkElement
         var keys = PianoLayout.Compute(width, height);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(Notes);
+        var fingerNumbers = ShowFingerNumbers ? _fingerNumbers ??= FingerAssigner.Assign(Notes) : null;
+        double pixelsPerDip = fingerNumbers != null ? VisualTreeHelper.GetDpi(this).PixelsPerDip : 1.0;
         foreach (var note in Notes)
         {
             double secondsUntilHit = note.StartTimeSeconds - CurrentTime;
@@ -466,12 +495,42 @@ public sealed class FallingNotesControl : FrameworkElement
 
             if (IsEditable && ReferenceEquals(note, _selectedNote))
                 dc.DrawRoundedRectangle(null, SelectionPen, Inflate(noteRect, 2), 4, 4);
+
+            if (fingerNumbers != null && fingerNumbers.TryGetValue(note, out int finger))
+                DrawFingerNumber(dc, noteRect, finger, pixelsPerDip);
         }
 
         if (ShowEffects)
             DrawHitEffects(dc, keys, keyByNote, width, height);
 
         DrawWatermark(dc, width);
+    }
+
+    /// <summary>
+    /// The suggested finger digit just above the note's bottom edge, matching the exported video:
+    /// white with a dark offset copy so it stays readable on any note colour.
+    /// </summary>
+    private static void DrawFingerNumber(DrawingContext dc, Rect noteRect, int finger, double pixelsPerDip)
+    {
+        double fontSize = Math.Clamp(noteRect.Width * 0.62, 9, 20);
+        double pad = fontSize * 0.2;
+
+        string digit = finger.ToString(CultureInfo.InvariantCulture);
+        var text = new FormattedText(
+            digit, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+            FingerTypeface, fontSize, Brushes.White, pixelsPerDip);
+        if (noteRect.Height < text.Height + pad * 2)
+            return;
+
+        var shadow = new FormattedText(
+            digit, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+            FingerTypeface, fontSize, FingerShadowBrush, pixelsPerDip);
+
+        double x = noteRect.X + (noteRect.Width - text.Width) / 2;
+        double y = noteRect.Bottom - pad - text.Height;
+        double shadowOffset = Math.Max(1, fontSize * 0.07);
+        dc.DrawText(shadow, new Point(x + shadowOffset, y + shadowOffset));
+        dc.DrawText(text, new Point(x, y));
     }
 
     private void DrawBackground(DrawingContext dc, double width, double height)

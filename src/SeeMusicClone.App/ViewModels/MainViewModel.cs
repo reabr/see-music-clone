@@ -593,6 +593,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showFingerNumbers;
+    /// <summary>Suggested finger numbers (1 = thumb ... 5 = little finger) on each falling note, live and in exports.</summary>
+    public bool ShowFingerNumbers
+    {
+        get => _showFingerNumbers;
+        set
+        {
+            if (SetField(ref _showFingerNumbers, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _fitKeyboardToSong = true;
     /// <summary>Exports show only the octaves the song plays, so keys and notes are wider.</summary>
     public bool FitKeyboardToSong
@@ -1714,7 +1726,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
                 (RightHandColor.R, RightHandColor.G, RightHandColor.B),
-                SelectedNoteLabelStyle.Style));
+                SelectedNoteLabelStyle.Style,
+                ShowFingerNumbers));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -1877,6 +1890,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowTitleCard = !string.IsNullOrWhiteSpace(VideoTitle),
             TitleText = VideoTitle,
             NoteLabelStyle = SelectedNoteLabelStyle.Style,
+            ShowFingerNumbers = ShowFingerNumbers,
             FitKeyboardToNotes = FitKeyboardToSong,
             ShowChordNames = ShowChordNames,
             ShowDifficulty = ShowDifficulty,
@@ -2519,6 +2533,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             if (settings?.ShowEffects is { } savedShowEffects)
                 ShowEffects = savedShowEffects;
+            if (settings?.ShowFingerNumbers is { } savedShowFingerNumbers)
+                ShowFingerNumbers = savedShowFingerNumbers;
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
 
@@ -2586,6 +2602,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ExportClip = SelectedExportClip.DisplayName,
                 AudiverisPath = _audiverisPath,
                 NoteLabelStyle = SelectedNoteLabelStyle.Style.ToString(),
+                ShowFingerNumbers = ShowFingerNumbers,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
@@ -2687,6 +2704,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         /// <summary>Read only, from settings files saved before the label style was chosen.</summary>
         public bool? ShowNoteLabels { get; set; }
+
+        public bool? ShowFingerNumbers { get; set; }
 
         public bool? ShowEffects { get; set; }
 

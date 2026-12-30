@@ -116,6 +116,7 @@ public partial class BatchRenderWindow : Window
                 : SeeMusicClone.Core.Models.NoteLabelStyle.None,
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
+            ShowFingerNumbers = _look?.ShowFingerNumbers ?? false,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
             ShowChordNames = _look?.ShowChordNames ?? false,
             ShowDifficulty = _look?.ShowDifficulty ?? true,
@@ -199,4 +200,5 @@ public sealed record BatchLook(
     string? WatermarkText,
     (byte R, byte G, byte B) LeftHandColor,
     (byte R, byte G, byte B) RightHandColor,
-    SeeMusicClone.Core.Models.NoteLabelStyle NoteLabelStyle = SeeMusicClone.Core.Models.NoteLabelStyle.Letter);
+    SeeMusicClone.Core.Models.NoteLabelStyle NoteLabelStyle = SeeMusicClone.Core.Models.NoteLabelStyle.Letter,
+    bool ShowFingerNumbers = false);

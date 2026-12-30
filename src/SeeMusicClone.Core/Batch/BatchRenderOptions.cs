@@ -27,6 +27,9 @@ public sealed class BatchRenderOptions
     /// <summary>What the white keys are labelled with in the video: letter names, solfège, or none.</summary>
     public NoteLabelStyle NoteLabelStyle { get; set; } = NoteLabelStyle.Letter;
 
+    /// <summary>Draw the suggested finger (1 = thumb ... 5 = little finger) on each falling note.</summary>
+    public bool ShowFingerNumbers { get; set; }
+
     /// <summary>
     /// Show only the octaves the song plays (at least two) instead of all 88 keys, so keys and
     /// notes are wider. Matters most for narrow frames like Shorts.

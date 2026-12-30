@@ -21,6 +21,24 @@ public sealed class FrameRendererTests
         Assert.Equal(1920 * 1080 * 4, pixels.Length);
     }
 
+    [Fact]
+    public void RenderFrame_WithFingerNumbers_DrawsTheDigitOnTheNote()
+    {
+        var note = new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right };
+        var notes = new[] { note };
+
+        using var plainRenderer = new FrameRenderer(640, 360) { ShowEffects = false };
+        using var fingerRenderer = new FrameRenderer(640, 360) { ShowEffects = false };
+        fingerRenderer.FingerNumbers = FingerAssigner.Assign(notes);
+
+        // 0.4 s into a 1 s note at 140 px/s: the note is on screen with room for the digit near its bottom.
+        var plain = plainRenderer.RenderFrame(notes, timeSeconds: 0.4);
+        var withFinger = fingerRenderer.RenderFrame(notes, timeSeconds: 0.4);
+
+        Assert.Equal(plain.Length, withFinger.Length);
+        Assert.False(plain.AsSpan().SequenceEqual(withFinger), "finger number should change the pixels inside the note");
+    }
+
     [Theory]
     [InlineData(1920, 1080)]
     [InlineData(1080, 1920)]
