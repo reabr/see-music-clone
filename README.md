@@ -33,6 +33,8 @@ YouTube-ready MP4 videos with sound.
 - Video import (MP4, MOV, MKV, WEBM, AVI, M4V, WMV, FLV): the soundtrack is extracted with ffmpeg and transcribed
 - Live microphone note detection with tuning feedback
 - MIDI keyboard input for practice: every key and chord note you play is matched exactly to the score
+- Ghost notes on a MIDI keyboard: the next keys light on the chosen MIDI output device (a
+  keyboard's guide lights) 1.5 s before each note starts, and go dark when it ends or you play it
 - A-B loop: repeat any section of the song while practising, with the score fresh on every pass
 - Wait for keys: playback pauses on each note or chord until you play it on the keyboard or microphone
 - Practice progress: every finished practice run is saved per song, and the `Progress` badge in
@@ -136,6 +138,13 @@ been judged (hit or missed) or the song reaches its end. The `Progress` badge ne
 in the Practice tab shows the song's best accuracy, the notes hit in that run, and how many
 runs were played; the status bar says when a run set a new best. Progress is kept per song
 in `%LOCALAPPDATA%\SeeMusicClone\practice-stats.json`.
+
+`Ghost notes` in the Practice tab sends the next keys to the `MIDI output` device (usually the
+same keyboard as `MIDI keyboard`, picked automatically by name; `Refresh` re-reads the list).
+Each note's key lights 1.5 seconds before the note starts, stays lit while it sounds, and goes
+dark when it ends or when you play it with `MIDI keyboard` listening. It is off by default;
+leave it off if your piano or MIDI software sounds incoming MIDI notes. The device and the
+on/off choice are remembered in the settings file.
 
 ## Transcription Modes
 

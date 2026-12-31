@@ -743,6 +743,19 @@
                                             Style="{StaticResource QuietButton}"
                                             ToolTip="Listen to the MIDI keyboard and score the notes you play"/>
                                 </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="MIDI output" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox ItemsSource="{Binding MidiOutputDevices}"
+                                              SelectedItem="{Binding SelectedMidiOutputDevice}"
+                                              DisplayMemberPath="Name"
+                                              Width="200"
+                                              ToolTip="MIDI output the ghost notes are sent to: usually the same keyboard you listen to (its guide lights follow the song), or a MIDI monitor"
+                                              Margin="0,0,10,0"/>
+                                    <CheckBox Content="Ghost notes"
+                                              IsChecked="{Binding ShowGhostNotes}"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Light the next keys on the MIDI output: each note lights its key 1.5 s before it starts, stays lit while it sounds and goes dark once it ends or you play it. Turn off if your piano or software sounds incoming MIDI notes"/>
+                                </StackPanel>
                             </WrapPanel>
                             <WrapPanel>
                                 <StackPanel Style="{StaticResource Field}">

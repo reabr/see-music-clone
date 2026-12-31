@@ -43,6 +43,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly PlaybackController _playback = new();
     private readonly AudioNoteDetector _audioNoteDetector = new();
     private readonly MidiKeyboardListener _midiKeyboardListener = new();
+    private readonly MidiGhostNoteOutput _ghostNotes = new();
     private readonly HashSet<int> _pressedMidiNotes = new();
     // One shared client for the manual Updates check; short timeout so the button never hangs.
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -275,6 +276,45 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             if (SetField(ref _selectedMidiKeyboardDevice, value))
                 CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>MIDI output devices the ghost-note preview can light keys on (usually the keyboard being listened to).</summary>
+    public ObservableCollection<MidiKeyboardOutputDevice> MidiOutputDevices { get; } = new();
+
+    private MidiKeyboardOutputDevice? _selectedMidiOutputDevice;
+    public MidiKeyboardOutputDevice? SelectedMidiOutputDevice
+    {
+        get => _selectedMidiOutputDevice;
+        set
+        {
+            if (SetField(ref _selectedMidiOutputDevice, value))
+            {
+                _ghostNotes.Close(); // lights belong to the old device
+                SaveUserSettings();
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    // Remembers the output chosen last time until the devices have been enumerated.
+    private string? _savedMidiOutputDeviceName;
+
+    private bool _showGhostNotes;
+    /// <summary>Light the next keys on the MIDI output device while playing or practising (opt-in).</summary>
+    public bool ShowGhostNotes
+    {
+        get => _showGhostNotes;
+        set
+        {
+            if (!SetField(ref _showGhostNotes, value))
+                return;
+
+            SaveUserSettings();
+            if (value)
+                UpdateGhostNotes();
+            else
+                _ghostNotes.Clear();
         }
     }
 
@@ -1369,6 +1409,27 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             StatusText = $"Could not enumerate MIDI keyboards: {ex.Message}";
         }
+
+        try
+        {
+            var previousOutputName = SelectedMidiOutputDevice?.Name;
+            var outputs = MidiGhostNoteOutput.GetOutputDevices();
+
+            MidiOutputDevices.Clear();
+            foreach (var device in outputs)
+                MidiOutputDevices.Add(device);
+
+            // Prefer the device chosen last time, then the keyboard being listened to, then the first.
+            SelectedMidiOutputDevice = MidiOutputDevices.FirstOrDefault(d => d.Name == previousOutputName)
+                                      ?? MidiOutputDevices.FirstOrDefault(d => d.Name == _savedMidiOutputDeviceName)
+                                      ?? MidiOutputDevices.FirstOrDefault(d => d.Name == SelectedMidiKeyboardDevice?.Name)
+                                      ?? MidiOutputDevices.FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            // No MIDI output available: ghost notes stay off (the keyboard input still works).
+            MidiOutputDevices.Clear();
+        }
     }
 
     private void OnMidiKeyPressed(object? sender, MidiKeyEventArgs e)
@@ -1741,6 +1802,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _practiceAttemptRecorded = false;
         RaiseScoreChanged();
         RaisePracticeBestChanged();
+        _ghostNotes.Clear();
         _practiceLoop.Clear();
         IsLoopEnabled = false;
         RaiseLoopChanged();
@@ -1788,6 +1850,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _playback.Pause();
             _uiTimer.Stop();
             IsPlaying = false;
+            _ghostNotes.Clear();
         }
         else
         {
@@ -1810,6 +1873,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _playback.Pause();
         _uiTimer.Stop();
         IsPlaying = false;
+        _ghostNotes.Clear();
         SetCurrentTime(_playback.CurrentTimeSeconds);
     }
 
@@ -1834,11 +1898,51 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (IsPlaying && WaitForKeys && (IsListeningForMidiKeyboard || IsListeningForAudio))
             PauseForNextNote();
 
+        UpdateGhostNotes();
+
         if (Song != null && CurrentTime >= Song.DurationSeconds)
         {
             _uiTimer.Stop();
             IsPlaying = false;
+            _ghostNotes.Clear();
         }
+    }
+
+    /// <summary>
+    /// Ghost notes: lights the keys of the notes coming up on the MIDI output device. A note's key
+    /// lights 1.5 seconds before the note starts, stays lit while it sounds and goes dark once the
+    /// player has hit it (or the song moves past it).
+    /// </summary>
+    private void UpdateGhostNotes()
+    {
+        if (!ShowGhostNotes || Song is not { } song || SelectedMidiOutputDevice is not { } output)
+        {
+            _ghostNotes.Close();
+            return;
+        }
+
+        if (!_ghostNotes.IsOpen)
+        {
+            try
+            {
+                _ghostNotes.Open(output.DeviceNumber);
+            }
+            catch (Exception ex)
+            {
+                ShowGhostNotes = false; // do not retry every frame; the user can turn it on again
+                StatusText = $"Could not open MIDI output '{output.Name}': {ex.Message} Ghost notes are off.";
+                return;
+            }
+        }
+
+        var pending = new List<PianoNote>(song.Notes.Count);
+        foreach (var note in song.Notes)
+        {
+            if (!_scoreTracker.Judgements.TryGetValue(note, out var judgement) || judgement != NoteJudgement.Hit)
+                pending.Add(note);
+        }
+
+        _ghostNotes.Show(GhostNotePreview.LitNotesAt(pending, CurrentTime));
     }
 
     private void ChooseBackground()
@@ -2348,6 +2452,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _midiKeyboardListener.NotePressed -= OnMidiKeyPressed;
         _midiKeyboardListener.NoteReleased -= OnMidiKeyReleased;
         _midiKeyboardListener.Dispose();
+        _ghostNotes.Dispose();
         _pianoTranscriber?.Dispose();
         _transkunTranscriber?.Dispose();
         _playback.Dispose();
@@ -3040,6 +3145,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 _useGpuTranscription = savedUseGpu;
             if (settings?.WaitForKeys is { } savedWaitForKeys)
                 _waitForKeys = savedWaitForKeys;
+            if (settings?.ShowGhostNotes is { } savedShowGhostNotes)
+                _showGhostNotes = savedShowGhostNotes;
+            _savedMidiOutputDeviceName = settings?.MidiOutputDevice;
 
             if (settings?.MinimumNoteLengthMs is { } savedMinimumNoteLengthMs)
                 MinimumNoteLengthMs = Math.Clamp(savedMinimumNoteLengthMs, 0, 400);
@@ -3101,7 +3209,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 MinimumNoteLengthMs = MinimumNoteLengthMs,
                 CleanUpPianoNotes = CleanUpPianoNotes,
                 UseGpuTranscription = UseGpuTranscription,
-                WaitForKeys = WaitForKeys
+                WaitForKeys = WaitForKeys,
+                ShowGhostNotes = ShowGhostNotes,
+                MidiOutputDevice = SelectedMidiOutputDevice?.Name
             };
             File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -3240,5 +3350,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? UseGpuTranscription { get; set; }
 
         public bool? WaitForKeys { get; set; }
+
+        public bool? ShowGhostNotes { get; set; }
+
+        public string? MidiOutputDevice { get; set; }
     }
 }
