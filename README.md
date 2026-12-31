@@ -193,6 +193,11 @@ Under `Export`:
   Expert) with a coloured meter, the note count, octave range and busiest speed; the same
   badge sits in the top-left corner for the first 6 seconds of the notes. The rating weighs
   notes per second, the busiest 3 seconds, chord size, hand jumps and range.
+- `Score in video` (off by default) - exported videos draw the sheet-music panel in the
+  top-left corner: the measure being played with its key signature, the sounding notes lit
+  in their hand colour and a play line across the bar, exactly as in the live view. The
+  panel takes a little under half the width in landscape frames and nearly the full width
+  at the top of portrait (Shorts) frames; the difficulty badge moves below it.
 
 These settings are remembered and also used by `Batch Render`, together with your hand colours.
 
@@ -218,6 +223,11 @@ minor; minor keys use their relative major's signature) and printed after each c
 keys show sharps (F# C# G# ...) and spell the black keys with sharps, flat keys show flats
 (Bb Eb Ab ...) and spell them with flats. A note whose accidental is already in the key
 signature gets no sign beside it; a note outside the key gets its own sharp, flat or natural.
+
+The same panel is drawn into exported videos when `Score in video` is ticked in the Look tab
+(off by default): the measure being played and its key signature, in the top-left corner.
+The live panel stacks the current measure and the next two as scrolling systems; the video
+overlay shows only the measure being played, sized to the frame.
 The live score is a guide tied to the falling notes; for the full score with ties, repeats and
 the original tempo use `Save MusicXML` and open it in MuseScore.
 

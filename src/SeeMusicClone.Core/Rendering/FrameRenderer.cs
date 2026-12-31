@@ -2,6 +2,7 @@ using System.Globalization;
 using SkiaSharp;
 using SeeMusicClone.Core.Analysis;
 using SeeMusicClone.Core.Models;
+using SeeMusicClone.Core.Notation;
 
 namespace SeeMusicClone.Core.Rendering;
 
@@ -45,6 +46,9 @@ public sealed class FrameRenderer : IDisposable
 
     /// <summary>Glow, key-hit light bursts and sparks. Off gives the plain classic look.</summary>
     public bool ShowEffects { get; set; } = true;
+
+    /// <summary>Draw the live sheet-music panel (the measure being played) in the top-left corner.</summary>
+    public bool ShowSheetMusic { get; set; }
 
     /// <summary>Optional text (e.g. channel name) drawn in the top-right corner.</summary>
     public string? WatermarkText { get; set; }
@@ -100,6 +104,9 @@ public sealed class FrameRenderer : IDisposable
     private const double PortraitBlackNoteWidthOfWhiteKey = 0.8;
 
     private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
+    // Score for the sheet-music overlay, built once for the note list it was built from.
+    private SheetMusicScore? _sheetScore;
+    private IReadOnlyList<PianoNote>? _sheetScoreNotes;
     // Pictures decoded on first use and pre-cropped to the frame size; ones that failed are left out.
     private SKBitmap[]? _backgroundImages;
 
@@ -298,12 +305,25 @@ public sealed class FrameRenderer : IDisposable
         if (Chords.Count > 0)
             DrawChordName(canvas, timeSeconds);
 
+        if (ShowSheetMusic)
+        {
+            if (!ReferenceEquals(_sheetScoreNotes, notes))
+            {
+                _sheetScore = SheetMusicScore.Build(notes);
+                _sheetScoreNotes = notes;
+            }
+
+            SheetMusicOverlay.Draw(canvas, _sheetScore!, timeSeconds, SheetMusicOverlay.PanelRect(Width, Height), LeftHandColor, RightHandColor);
+        }
+
         if (Difficulty != null && timeSeconds < DifficultyBadgeSeconds)
         {
             // Fade out over the last second.
             float alpha = (float)Math.Clamp(DifficultyBadgeSeconds - timeSeconds, 0, 1);
             float margin = Math.Min(Width, Height) * 0.03f;
-            DrawDifficulty(canvas, Difficulty, margin, margin, centered: false, alpha);
+            // The difficulty badge shares the top-left corner with the sheet panel; sit below it.
+            float badgeY = ShowSheetMusic ? SheetMusicOverlay.PanelRect(Width, Height).Bottom + margin : margin;
+            DrawDifficulty(canvas, Difficulty, margin, badgeY, centered: false, alpha);
         }
 
         DrawWatermark(canvas);

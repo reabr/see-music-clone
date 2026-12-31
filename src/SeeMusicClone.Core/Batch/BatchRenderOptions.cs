@@ -71,6 +71,9 @@ public sealed class BatchRenderOptions
     /// <summary>Glowing notes, light bursts and sparks where notes hit the keys.</summary>
     public bool ShowEffects { get; set; } = true;
 
+    /// <summary>Draw the sheet-music panel (the measure being played) in the top-left corner of the video.</summary>
+    public bool ShowSheetMusicInVideo { get; set; }
+
     /// <summary>
     /// Optional pictures behind the falling notes (cropped to fill, dimmed). Several share the song
     /// evenly, in order, with a cross-fade between them. Empty = dark gradient.

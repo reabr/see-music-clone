@@ -350,6 +350,7 @@ public sealed class BatchRenderer
                 ? PianoLayout.GetFittedRange(song.Notes.Select(n => n.NoteNumber))
                 : (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote),
             ShowEffects = options.ShowEffects,
+            ShowSheetMusic = options.ShowSheetMusicInVideo,
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),

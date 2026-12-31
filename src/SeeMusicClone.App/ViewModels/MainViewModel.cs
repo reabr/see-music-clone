@@ -623,6 +623,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showSheetMusicInVideo;
+    /// <summary>Exports draw the sheet-music panel (the measure being played) in the top-left corner.</summary>
+    public bool ShowSheetMusicInVideo
+    {
+        get => _showSheetMusicInVideo;
+        set
+        {
+            if (SetField(ref _showSheetMusicInVideo, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _fitKeyboardToSong = true;
     /// <summary>Exports show only the octaves the song plays, so keys and notes are wider.</summary>
     public bool FitKeyboardToSong
@@ -1747,7 +1759,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 (LeftHandColor.R, LeftHandColor.G, LeftHandColor.B),
                 (RightHandColor.R, RightHandColor.G, RightHandColor.B),
                 SelectedNoteLabelStyle.Style,
-                ShowFingerNumbers));
+                ShowFingerNumbers,
+                ShowSheetMusicInVideo));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -1915,6 +1928,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowChordNames = ShowChordNames,
             ShowDifficulty = ShowDifficulty,
             ShowEffects = ShowEffects,
+            ShowSheetMusicInVideo = ShowSheetMusicInVideo,
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
@@ -2606,6 +2620,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowFingerNumbers = savedShowFingerNumbers;
             if (settings?.ShowSheetMusic is { } savedShowSheetMusic)
                 ShowSheetMusic = savedShowSheetMusic;
+            if (settings?.ShowSheetMusicInVideo is { } savedShowSheetMusicInVideo)
+                ShowSheetMusicInVideo = savedShowSheetMusicInVideo;
             if (settings?.FitKeyboardToSong is { } savedFitKeyboard)
                 FitKeyboardToSong = savedFitKeyboard;
 
@@ -2675,6 +2691,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 NoteLabelStyle = SelectedNoteLabelStyle.Style.ToString(),
                 ShowFingerNumbers = ShowFingerNumbers,
                 ShowSheetMusic = ShowSheetMusic,
+                ShowSheetMusicInVideo = ShowSheetMusicInVideo,
                 ShowEffects = ShowEffects,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
@@ -2780,6 +2797,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowFingerNumbers { get; set; }
 
         public bool? ShowSheetMusic { get; set; }
+
+        public bool? ShowSheetMusicInVideo { get; set; }
 
         public bool? ShowEffects { get; set; }
 

@@ -483,6 +483,10 @@
                                       IsChecked="{Binding ShowSheetMusic}"
                                       Margin="0,4,20,4"
                                       ToolTip="Show the score next to the falling notes: the measure being played on treble and bass staves, with the notes sounding now lit in their hand colour and a play line moving across the bar"/>
+                            <CheckBox Content="Score in video"
+                                      IsChecked="{Binding ShowSheetMusicInVideo}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Exported videos draw the same sheet-music panel (the measure being played, with the key signature) in the top-left corner"/>
                             <CheckBox Content="Effects"
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
