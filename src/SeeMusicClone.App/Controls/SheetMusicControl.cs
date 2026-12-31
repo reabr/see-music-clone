@@ -101,6 +101,9 @@ public sealed class SheetMusicControl : FrameworkElement
     private const double MinSpacing = 6;
     private const double MaxSpacing = 20;
 
+    /// <summary>Height of one system row in staff steps (spacing units): 4 + 2 gap + 4 for the staves, plus margins.</summary>
+    private const double RowSteps = 15;
+
     private static void OnNotesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var control = (SheetMusicControl)d;
@@ -128,9 +131,11 @@ public sealed class SheetMusicControl : FrameworkElement
         // and middle C sitting exactly one ledger line between them. The panel holds up to three
         // systems stacked vertically: the measure being played on top, the next measures below it,
         // and the page scrolls one system up when playback moves to the next measure.
+        // Each row is 15 steps tall: the 10 steps of the two staves and 2.5 steps of margin above and
+        // below for ledger lines and notes that sit off the staff.
         double available = height - HeaderHeight - ProgressHeight;
-        int rows = Math.Clamp((int)Math.Floor(available / (MinSpacing * 12.5)), 1, MaxSystems);
-        double spacing = Math.Clamp(available / (rows * 12.5), MinSpacing, MaxSpacing);
+        int rows = Math.Clamp((int)Math.Floor(available / (MinSpacing * RowSteps)), 1, MaxSystems);
+        double spacing = Math.Clamp(available / (rows * RowSteps), MinSpacing, MaxSpacing);
         double lineStep = spacing / 2;
         double rowHeight = available / rows;
 
@@ -150,9 +155,10 @@ public sealed class SheetMusicControl : FrameworkElement
                 break;
 
             // The page scrolls: row 0 is always the measure being played, the rows below are the next ones.
-            // The whole system (11 steps: 4 + 2 gap + 4, plus a margin above and below) centred in its row.
-            double top = HeaderHeight + row * rowHeight + Math.Max(0, (rowHeight - 11 * spacing) / 2);
-            double trebleTop = top + spacing;
+            // The ten steps of the two staves (4 + 2 gap + 4) are centred in the row, which leaves room
+            // above and below for ledger lines and for notes that sit just off the staff.
+            double top = HeaderHeight + row * rowHeight + Math.Max(0, (rowHeight - 10 * spacing) / 2);
+            double trebleTop = top;
             double trebleBottom = trebleTop + 4 * spacing;
             double bassTop = trebleBottom + 2 * spacing;
             double bassBottom = bassTop + 4 * spacing;
@@ -487,7 +493,8 @@ public sealed class SheetMusicControl : FrameworkElement
 
             // Beam ink follows the group state: sounding chords light it in the hand colour,
             // a group still to come is bright, a finished one is dimmed.
-            Color beamColor = group.Chords.Any(c => c.IsActiveAt(CurrentTime)) ? NoteColorOf(group.Chords[0])
+            var activeChord = group.Chords.FirstOrDefault(c => c.IsActiveAt(CurrentTime));
+            Color beamColor = activeChord is not null ? NoteColorOf(activeChord)
                 : group.Chords.Any(c => c.Heads.Any(h => h.Note.EndTimeSeconds > CurrentTime)) ? FutureNoteColor
                 : PlayedNoteColor;
             var beamBrush = new SolidColorBrush(beamColor);
