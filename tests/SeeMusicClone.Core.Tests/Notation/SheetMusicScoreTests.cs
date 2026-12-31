@@ -125,13 +125,48 @@ public class SheetMusicScoreTests
     }
 
     [Fact]
-    public void Build_NoteCrossingABarLine_StopsAtTheBarLine()
+    public void Build_NoteCrossingABarLine_IsSplitAtTheBarLineAndTied()
     {
         var score = SheetMusicScore.Build(new[] { Note(60, 1.9, 0.5, Hand.Right) });
 
-        var chord = Assert.Single(score.Measures[0].Chords);
-        Assert.Equal(1824, chord.StartDivision); // 1.9 s on the 960 divisions-per-second grid
-        Assert.Equal(96, chord.LengthDivisions); // clipped at 1920 divisions (2.0 s)
+        var first = Assert.Single(score.Measures[0].Chords);
+        Assert.Equal(1824, first.StartDivision); // 1.9 s on the 960 divisions-per-second grid
+        Assert.Equal(96, first.LengthDivisions); // up to 1920 divisions (2.0 s)
+        var start = Assert.Single(first.Heads);
+        Assert.True(start.TiedToNext);
+        Assert.False(start.TiedFromPrevious);
+
+        var second = Assert.Single(score.Measures[1].Chords);
+        Assert.Equal(0, second.StartDivision);
+        Assert.Equal(384, second.LengthDivisions); // 2.0 s to 2.4 s
+        var stop = Assert.Single(second.Heads);
+        Assert.True(stop.TiedFromPrevious);
+        Assert.False(stop.TiedToNext);
+        Assert.Same(start.Note, stop.Note);
+    }
+
+    [Fact]
+    public void Build_NoteHeldOverTwoBarLines_ChainsTheTieThroughTheMiddleMeasure()
+    {
+        // 0.5 s for 5.0 s (to 5.5 s): a dotted half in measure 1, the whole of measure 2, a dotted half in measure 3.
+        var score = SheetMusicScore.Build(new[] { Note(60, 0.5, 5.0, Hand.Right) });
+
+        Assert.Equal(3, score.Measures.Count);
+        var heads = score.Measures.Select(m => Assert.Single(Assert.Single(m.Chords).Heads)).ToList();
+        Assert.Equal(
+            new[] { (false, true), (true, true), (true, false) },
+            heads.Select(h => (h.TiedFromPrevious, h.TiedToNext)));
+        Assert.Equal(new[] { 1440, 1920, 1440 }, score.Measures.Select(m => m.Chords[0].LengthDivisions));
+    }
+
+    [Fact]
+    public void Build_TieContinuationWithAnAccidental_PrintsNoNewSign()
+    {
+        // C sharp 4 from 1.5 s to 2.5 s: the sharp is printed in measure 1, not again on the continuation.
+        var score = SheetMusicScore.Build(new[] { Note(61, 1.5, 1.0, Hand.Right) }, key: KeySignature.CMajor);
+
+        Assert.Equal(NoteAccidental.Sharp, score.Measures[0].Chords[0].Heads[0].Accidental);
+        Assert.Equal(NoteAccidental.None, score.Measures[1].Chords[0].Heads[0].Accidental);
     }
 
     [Fact]

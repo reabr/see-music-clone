@@ -34,6 +34,15 @@ public sealed class SheetNoteHead
     /// </summary>
     public NoteAccidental Accidental { get; init; }
 
+    /// <summary>
+    /// True when this head continues a note tied over the bar line from the previous measure: the
+    /// note is written again at the start of this measure, tied to where it began, with no new sign.
+    /// </summary>
+    public bool TiedFromPrevious { get; init; }
+
+    /// <summary>True when the note is held over the bar line: the tie starts at this head and stops at its continuation.</summary>
+    public bool TiedToNext { get; init; }
+
     /// <summary>Diatonic steps above the staff's bottom line: 0 and 8 are the outer lines, -2 and 10 the first ledger lines.</summary>
     public int StaffPosition { get; init; }
 
@@ -93,7 +102,10 @@ public sealed class SheetBeamGroup
     public bool StemUp { get; init; }
 }
 
-/// <summary>One bar of the sheet: the chords of both hands that start in it.</summary>
+/// <summary>
+/// One bar of the sheet: the chords of both hands that start in it, plus the continuations of
+/// notes tied over the previous bar line (written at the start of the measure, division 0).
+/// </summary>
 public sealed class SheetMeasure
 {
     /// <summary>1-based measure number.</summary>
@@ -161,37 +173,52 @@ public sealed class SheetMusicScore
             events.Count > 0 ? events.Max(e => e.Start + e.Length) : 0);
         int measureCount = Math.Max(1, (lastDivision + MeasureDivisions - 1) / MeasureDivisions);
 
-        var measureStartDivisions = Enumerable.Range(0, measureCount).ToDictionary(i => i, i => i * MeasureDivisions);
+        // A note ringing over a bar line is written in every measure it sounds in: the part in its own
+        // measure is tied to a continuation at the start of the next one, and so on until it ends.
+        var segments = new List<SheetSegment>();
+        foreach (var e in events)
+        {
+            int end = e.Start + e.Length;
+            int cursor = e.Start;
+            bool tiedFromPrevious = false;
+            while (cursor < end)
+            {
+                int measure = cursor / MeasureDivisions;
+                int barEnd = (measure + 1) * MeasureDivisions;
+                int segmentEnd = Math.Min(end, barEnd);
+                segments.Add(new SheetSegment(
+                    e.Note, measure, cursor - measure * MeasureDivisions, segmentEnd - cursor, tiedFromPrevious, segmentEnd < end));
+                tiedFromPrevious = true;
+                cursor = segmentEnd;
+            }
+        }
+
         var measures = new List<SheetMeasure>(measureCount);
         for (int measure = 0; measure < measureCount; measure++)
         {
-            int start = measureStartDivisions[measure];
-            int end = start + MeasureDivisions;
-
             var chords = new List<SheetChord>();
             foreach (var staff in new[] { SheetStaff.Treble, SheetStaff.Bass })
             {
                 bool rightHand = staff == SheetStaff.Treble;
                 // Accidentals last to the end of the measure for the same letter and octave on this staff.
                 var activeAlters = new Dictionary<(int Step, int Octave), int>();
-                var onsets = events
-                    .Where(e => e.Note.IsRightHand == rightHand)
-                    .Where(e => e.Start >= start && e.Start < end)
-                    .GroupBy(e => e.Start)
+                var onsets = segments
+                    .Where(s => s.Measure == measure && s.Note.IsRightHand == rightHand)
+                    .GroupBy(s => s.Start)
                     .OrderBy(g => g.Key);
 
                 foreach (var group in onsets)
                 {
-                    var chordEvents = group.OrderBy(e => e.Note.NoteNumber).ToList();
-                    int length = Math.Max(1, chordEvents.Min(e => Math.Min(e.Length, end - group.Key)));
+                    var chordSegments = group.OrderBy(s => s.Note.NoteNumber).ToList();
+                    int length = Math.Max(1, chordSegments.Min(s => s.Length));
                     int baseDivisions = BaseValueOf(length, out bool dotted);
                     chords.Add(new SheetChord
                     {
                         Staff = staff,
-                        StartDivision = group.Key - start,
+                        StartDivision = group.Key,
                         LengthDivisions = length,
-                        StartSeconds = measure * MeasureSeconds + (group.Key - start) * DivisionSeconds,
-                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff, key, activeAlters)).ToList(),
+                        StartSeconds = measure * MeasureSeconds + group.Key * DivisionSeconds,
+                        Heads = chordSegments.Select(s => CreateHead(s, staff, key, activeAlters)).ToList(),
                         BaseDivisions = baseDivisions,
                         IsDotted = dotted
                     });
@@ -250,13 +277,29 @@ public sealed class SheetMusicScore
     private static int StaffPositionOf(int diatonicNumber, SheetStaff staff) =>
         diatonicNumber - (staff == SheetStaff.Treble ? TrebleBottomLine : BassBottomLine);
 
+    /// <summary>One note's written part within one measure.</summary>
+    private readonly record struct SheetSegment(
+        PianoNote Note, int Measure, int Start, int Length, bool TiedFromPrevious, bool TiedToNext);
+
     private static SheetNoteHead CreateHead(
-        PianoNote note, SheetStaff staff, KeySignature key, Dictionary<(int Step, int Octave), int> activeAlters)
+        SheetSegment segment, SheetStaff staff, KeySignature key, Dictionary<(int Step, int Octave), int> activeAlters)
     {
+        var note = segment.Note;
         var spelling = key.Spell(note.NoteNumber);
         var pitch = (spelling.Step, spelling.Octave);
-        int activeAlter = activeAlters.TryGetValue(pitch, out int altered) ? altered : key.AlterOf(spelling.Step);
-        activeAlters[pitch] = spelling.Alter;
+        NoteAccidental accidental;
+        if (segment.TiedFromPrevious)
+        {
+            // The sign was printed beside the note where it started; the tie carries it over the bar line.
+            accidental = NoteAccidental.None;
+        }
+        else
+        {
+            int activeAlter = activeAlters.TryGetValue(pitch, out int altered) ? altered : key.AlterOf(spelling.Step);
+            activeAlters[pitch] = spelling.Alter;
+            accidental = key.AccidentalFor(spelling, activeAlter);
+        }
+
         return new SheetNoteHead
         {
             Note = note,
@@ -264,7 +307,9 @@ public sealed class SheetMusicScore
             Step = spelling.Step,
             Octave = spelling.Octave,
             Alter = spelling.Alter,
-            Accidental = key.AccidentalFor(spelling, activeAlter),
+            Accidental = accidental,
+            TiedFromPrevious = segment.TiedFromPrevious,
+            TiedToNext = segment.TiedToNext,
             StaffPosition = StaffPositionOf(spelling.DiatonicNumber, staff)
         };
     }
@@ -316,7 +361,7 @@ public sealed class SheetMusicScore
             while (i < staffChords.Count)
             {
                 var first = staffChords[i];
-                if (BeamLevelOf(first.BaseDivisions) == 0)
+                if (BeamLevelOf(first.BaseDivisions) == 0 || IsTieContinuation(first))
                 {
                     first.StemUp = StemUpFor(first.Heads);
                     i++;
@@ -328,6 +373,7 @@ public sealed class SheetMusicScore
                 int expectedStart = first.StartDivision + first.LengthDivisions;
                 while (j < staffChords.Count
                        && BeamLevelOf(staffChords[j].BaseDivisions) > 0
+                       && !IsTieContinuation(staffChords[j])
                        && staffChords[j].StartDivision == expectedStart
                        && staffChords[j].StartDivision / DivisionsPerQuarter == beat)
                 {
@@ -360,6 +406,9 @@ public sealed class SheetMusicScore
 
         return beamGroups;
     }
+
+    /// <summary>A chord written only for notes tied over the bar line: it belongs to the tie, not to a beam group.</summary>
+    private static bool IsTieContinuation(SheetChord chord) => chord.Heads.All(h => h.TiedFromPrevious);
 
     /// <summary>Stems point away from the middle line; the note farthest from it decides the direction.</summary>
     private static bool StemUpFor(IReadOnlyList<SheetNoteHead> heads)

@@ -56,7 +56,8 @@ Landing page: https://reabr.github.io/see-music-clone/
 - Save MusicXML: write the notes as a two-staff piano score (right hand treble, left hand bass)
   for MuseScore or printing; timing is written at 120 BPM in 4/4 so the seconds are kept.
   The key signature is detected from the notes (sharps or flats), black keys are spelled for
-  that key, and notes outside it carry their own sharp, flat or natural sign
+  that key, notes outside it carry their own sharp, flat or natural sign, and a note held over
+  a bar line is written as two tied notes
 - Note editor: click a falling note to select it, drag it to another pitch or time, double-click
   empty space to add a note, press Delete to remove it, and Quantize to snap notes to a grid
   (Undo/Redo with Ctrl+Z / Ctrl+Y); edited notes play, export and save as MIDI
@@ -294,11 +295,17 @@ signature gets no sign beside it; a note outside the key gets its own sharp, fla
 An accidental then holds for the rest of the measure on that letter and octave of that staff,
 so a repeated F sharp is signed once, and a plain F later in the bar shows a natural.
 
+A note that rings over a bar line is written as two tied notes: the first ends at the bar
+line with a tie curving out to the right, and the next measure starts with the continuation
+and a tie coming in from the left (in the stacked live view, at the start of the next
+system). `Save MusicXML` writes the same tied notes, so MuseScore and the sheet-music import
+read them back as one held note.
+
 The same panel is drawn into exported videos when `Score in video` is ticked in the Look tab
 (off by default): the measure being played and its key signature, in the top-left corner.
 The live panel stacks the current measure and the next two as scrolling systems; the video
 overlay shows only the measure being played, sized to the frame.
-The live score is a guide tied to the falling notes; for the full score with ties, repeats and
+The live score is a guide tied to the falling notes; for the full score with repeats and
 the original tempo use `Save MusicXML` and open it in MuseScore.
 
 ## Sheet Music

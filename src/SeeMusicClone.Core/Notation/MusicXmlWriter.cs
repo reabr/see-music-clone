@@ -9,8 +9,9 @@ namespace SeeMusicClone.Core.Notation;
 /// in bass) that MuseScore and other notation programs open and print. It lays the song out with
 /// the same <see cref="SheetMusicScore"/> the live sheet-music view shows: 120 BPM in 4/4 with
 /// 480 divisions per quarter, spelled in the key signature detected from the notes (one sharp or
-/// flat per signature accidental, flats in flat keys), with an accidental printed wherever the key
-/// signature does not already cover the note.
+/// flat per signature accidental, flats in flat keys). An accidental holds to the end of its
+/// measure on that letter and octave of that staff, and a note held over a bar line is written as
+/// two tied notes: one up to the bar line, one at the start of the next measure.
 /// </summary>
 public static class MusicXmlWriter
 {
@@ -131,6 +132,11 @@ public static class MusicXmlWriter
             sb.Append($"<alter>{head.Alter}</alter>");
         sb.Append($"<octave>{head.Octave}</octave></pitch>");
         sb.Append($"<duration>{duration}</duration>");
+        // Sounding tie: stop joins this note to the one before the bar line, start holds it into the next measure.
+        if (head.TiedFromPrevious)
+            sb.Append("<tie type=\"stop\"/>");
+        if (head.TiedToNext)
+            sb.Append("<tie type=\"start\"/>");
         sb.Append($"<voice>{voice}</voice>");
         if (FindNoteValue(duration) is { } value)
         {
@@ -144,6 +150,15 @@ public static class MusicXmlWriter
             sb.Append($"<accidental>{accidental}</accidental>");
 
         sb.Append($"<staff>{staff}</staff>");
+        if (head.TiedFromPrevious || head.TiedToNext)
+        {
+            sb.Append("<notations>");
+            if (head.TiedFromPrevious)
+                sb.Append("<tied type=\"stop\"/>");
+            if (head.TiedToNext)
+                sb.Append("<tied type=\"start\"/>");
+            sb.Append("</notations>");
+        }
         sb.AppendLine("</note>");
     }
 

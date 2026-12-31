@@ -112,6 +112,7 @@ public static class SheetMusicOverlay
         DrawBeams(canvas, measure, layouts, spacing, timeSeconds, leftHandColor, rightHandColor);
         foreach (var layout in layouts)
             DrawChord(canvas, layout, spacing, timeSeconds, leftHandColor, rightHandColor);
+        DrawTies(canvas, layouts, spacing, left, right, timeSeconds, leftHandColor, rightHandColor);
 
         DrawPlayLine(canvas, measure, timeSeconds, left, usable, trebleTop - spacing, bassBottom + spacing, spacing);
     }
@@ -333,6 +334,54 @@ public static class SheetMusicOverlay
             DrawTextCentered(canvas, glyph, signX + signPaint.MeasureText(glyph) / 2f, ys[i], signPaint);
             accidentalIndex++;
         }
+    }
+
+    /// <summary>
+    /// Ties over the bar lines: a note held past the closing bar line leaves an arc from its head
+    /// toward the right edge, and the continuation at the start of the measure receives an arc
+    /// coming in from the left. Ties sit on the side away from the stem.
+    /// </summary>
+    private static void DrawTies(SKCanvas canvas, IReadOnlyList<ChordLayout> layouts, float spacing, float left, float right, double timeSeconds, SKColor leftHandColor, SKColor rightHandColor)
+    {
+        float headWidth = spacing * 1.15f;
+        float incomingStartX = left - spacing * 1.7f;
+        float outgoingEndX = right + spacing * 0.45f;
+
+        foreach (var layout in layouts)
+        {
+            var chord = layout.Chord;
+            SKColor color = NoteColor(chord, timeSeconds, leftHandColor, rightHandColor);
+            float controlOffset = (chord.StemUp ? 1f : -1f) * spacing * 1.25f;
+
+            for (int i = 0; i < chord.Heads.Count; i++)
+            {
+                var head = chord.Heads[i];
+                float y = layout.Ys[i];
+                if (head.TiedFromPrevious)
+                    DrawTie(canvas, incomingStartX, layout.X - headWidth * 0.55f, y, controlOffset, spacing, color);
+                if (head.TiedToNext)
+                    DrawTie(canvas, layout.X + headWidth * 0.55f, outgoingEndX, y, controlOffset, spacing, color);
+            }
+        }
+    }
+
+    private static void DrawTie(SKCanvas canvas, float x1, float x2, float y, float controlOffset, float spacing, SKColor color)
+    {
+        if (x2 - x1 < 2f)
+            return;
+
+        using var path = new SKPath();
+        path.MoveTo(x1, y);
+        path.QuadTo((x1 + x2) / 2f, y + controlOffset, x2, y);
+        using var pen = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = Math.Max(1.2f, spacing * 0.15f),
+            StrokeCap = SKStrokeCap.Round,
+            Color = color
+        };
+        canvas.DrawPath(path, pen);
     }
 
     /// <summary>One flag curling off the stem tip (stem up: to the right and down; stem down: right and up).</summary>

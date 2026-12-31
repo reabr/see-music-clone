@@ -163,13 +163,51 @@ public sealed class MusicXmlWriterTests
     }
 
     [Fact]
-    public void Write_ANoteHeldAcrossTheBarLineStopsAtTheMeasureEnd()
+    public void Write_ANoteHeldAcrossTheBarLine_IsWrittenAsTwoTiedNotes()
     {
         var xml = MusicXmlWriter.Write(Song(Note(60, 1.0, 3.0, Hand.Right)));
+        var measures = Parse(xml).Descendants("measure").ToList();
 
-        var firstMeasureNote = Parse(xml).Descendants("measure").First().Elements("note").First();
+        var firstMeasureNote = measures[0].Elements("note").First();
         Assert.Equal("960", firstMeasureNote.Element("duration")!.Value); // 1.0 s to the 2.0 s bar line
         Assert.Equal("half", firstMeasureNote.Element("type")!.Value);
+        Assert.Equal("start", firstMeasureNote.Elements("tie").Single().Attribute("type")!.Value);
+        Assert.Equal("start", firstMeasureNote.Element("notations")!.Element("tied")!.Attribute("type")!.Value);
+
+        var secondMeasureNote = measures[1].Elements("note").Single();
+        Assert.Equal("1920", secondMeasureNote.Element("duration")!.Value); // the whole of measure 2
+        Assert.Equal("whole", secondMeasureNote.Element("type")!.Value);
+        Assert.Equal("stop", secondMeasureNote.Elements("tie").Single().Attribute("type")!.Value);
+        Assert.Equal("stop", secondMeasureNote.Element("notations")!.Element("tied")!.Attribute("type")!.Value);
+        Assert.Equal("C", secondMeasureNote.Element("pitch")!.Element("step")!.Value);
+    }
+
+    [Fact]
+    public void Write_NoteHeldOverTwoBarLines_TiesStopThenStartOnTheMiddleMeasure()
+    {
+        // 0.5 s for 5.0 s (to 5.5 s) spans measures 1, 2 and 3.
+        var xml = MusicXmlWriter.Write(Song(Note(60, 0.5, 5.0, Hand.Right)));
+        var notes = Parse(xml).Descendants("measure").Select(m => m.Elements("note").Single()).ToList();
+
+        Assert.Equal(3, notes.Count);
+        Assert.Equal(new[] { "start" }, notes[0].Elements("tie").Select(t => t.Attribute("type")!.Value));
+        Assert.Equal(new[] { "stop", "start" }, notes[1].Elements("tie").Select(t => t.Attribute("type")!.Value));
+        Assert.Equal(new[] { "stop" }, notes[2].Elements("tie").Select(t => t.Attribute("type")!.Value));
+        Assert.Equal(new[] { "stop", "start" }, notes[1].Element("notations")!.Elements("tied").Select(t => t.Attribute("type")!.Value));
+        Assert.Equal(new[] { "1440", "1920", "1440" }, notes.Select(n => n.Element("duration")!.Value));
+    }
+
+    [Fact]
+    public void RoundTrip_TiedNoteAcrossTheBarLine_ComesBackAsOneNote()
+    {
+        var song = Song(Note(60, 1.0, 3.0, Hand.Right));
+
+        var loaded = MusicXmlLoader.Parse(Parse(MusicXmlWriter.Write(song)), "test.musicxml");
+
+        var note = Assert.Single(loaded.Notes);
+        Assert.Equal(60, note.NoteNumber);
+        Assert.Equal(1.0, note.StartTimeSeconds, 2);
+        Assert.Equal(3.0, note.DurationSeconds, 2);
     }
 
     [Fact]

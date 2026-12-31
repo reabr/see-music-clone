@@ -174,6 +174,7 @@ public sealed class SheetMusicControl : FrameworkElement
             DrawBeams(dc, rowMeasure, layouts, spacing);
             foreach (var layout in layouts)
                 DrawChord(dc, layout, spacing);
+            DrawTies(dc, layouts, spacing, left, width - 10);
 
             if (row == 0)
                 DrawPlayLine(dc, rowMeasure, left, usable, trebleTop - spacing, bassBottom + spacing);
@@ -533,6 +534,55 @@ public sealed class SheetMusicControl : FrameworkElement
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Ties over the bar lines: a note held past the closing bar line leaves an arc from its head
+    /// toward the right edge, and the continuation at the start of the next system receives an arc
+    /// coming in from the left. Ties sit on the side away from the stem.
+    /// </summary>
+    private void DrawTies(DrawingContext dc, IReadOnlyList<ChordLayout> layouts, double spacing, double left, double rightEdge)
+    {
+        double headWidth = spacing * 1.15;
+        double incomingStartX = left - spacing * 1.7;
+        double outgoingEndX = rightEdge - spacing * 0.35;
+        double penWidth = Math.Max(1.2, spacing * 0.15);
+
+        foreach (var layout in layouts)
+        {
+            var chord = layout.Chord;
+            var brush = new SolidColorBrush(NoteColorOf(chord));
+            brush.Freeze();
+            double controlOffset = (chord.StemUp ? 1 : -1) * spacing * 1.25;
+
+            for (int i = 0; i < chord.Heads.Count; i++)
+            {
+                var head = chord.Heads[i];
+                double y = layout.Ys[i];
+                if (head.TiedFromPrevious)
+                    DrawTie(dc, incomingStartX, layout.X - headWidth * 0.55, y, controlOffset, penWidth, brush);
+                if (head.TiedToNext)
+                    DrawTie(dc, layout.X + headWidth * 0.55, outgoingEndX, y, controlOffset, penWidth, brush);
+            }
+        }
+    }
+
+    private static void DrawTie(DrawingContext dc, double x1, double x2, double y, double controlOffset, double penWidth, Brush brush)
+    {
+        if (x2 - x1 < 2)
+            return;
+
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            ctx.BeginFigure(new Point(x1, y), isFilled: false, isClosed: false);
+            ctx.QuadraticBezierTo(new Point((x1 + x2) / 2, y + controlOffset), new Point(x2, y), isStroked: true, isSmoothJoin: true);
+        }
+
+        geometry.Freeze();
+        var pen = new Pen(brush, penWidth) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        dc.DrawGeometry(null, pen, geometry);
     }
 
     private static void DrawLedger(DrawingContext dc, Pen pen, double centerX, double y, double spacing)
