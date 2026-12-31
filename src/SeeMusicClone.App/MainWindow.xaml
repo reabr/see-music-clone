@@ -1077,7 +1077,8 @@
                                           ShowHands="{Binding ShowHands}"
                                           ShowFingerNumbers="{Binding ShowFingerNumbers}"
                                           GridSeconds="{Binding SelectedQuantizeGrid.Seconds}"
-                                          BackgroundImagePath="{Binding BackgroundImagePath}"
+                                          BackgroundImagePaths="{Binding BackgroundImagePaths}"
+                                          BackgroundSlideSeconds="{Binding BackgroundSlideSeconds}"
                                           WatermarkText="{Binding WatermarkText}"/>
 
             <Border Grid.Row="0"

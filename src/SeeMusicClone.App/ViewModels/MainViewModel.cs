@@ -84,6 +84,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             if (SetField(ref _song, value))
             {
                 OnPropertyChanged(nameof(DurationDisplay));
+                OnPropertyChanged(nameof(BackgroundSlideSeconds));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
                 OnPropertyChanged(nameof(CanShowSourceVideo));
                 OnPropertyChanged(nameof(CanFitSourceVideo));
@@ -861,8 +862,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
     /// <summary>
-    /// Pictures behind the falling notes (dimmed), in order. Exports share them evenly over the
-    /// song with a cross-fade; empty for the dark gradient.
+    /// Pictures behind the falling notes (dimmed), in order. The live view and the exports share
+    /// them evenly over the song with a cross-fade; empty for the dark gradient.
     /// </summary>
     public IReadOnlyList<string> BackgroundImagePaths
     {
@@ -871,7 +872,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         {
             if (SetField(ref _backgroundImagePaths, value))
             {
-                OnPropertyChanged(nameof(BackgroundImagePath));
+                OnPropertyChanged(nameof(BackgroundSlideSeconds));
                 OnPropertyChanged(nameof(BackgroundButtonText));
                 OnPropertyChanged(nameof(BackgroundToolTip));
                 SaveUserSettings();
@@ -879,8 +880,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>First background picture, shown behind the live view.</summary>
-    public string? BackgroundImagePath => BackgroundImagePaths.Count > 0 ? BackgroundImagePaths[0] : null;
+    /// <summary>Seconds each background picture shows in the live view, the same slideshow timing as the export.</summary>
+    public double BackgroundSlideSeconds =>
+        BackgroundSlideshow.GetSlideSeconds(Song?.DurationSeconds ?? 0, BackgroundImagePaths.Count);
 
     public string BackgroundButtonText => BackgroundImagePaths.Count switch
     {
@@ -893,9 +895,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         0 => "Pictures behind the falling notes, dimmed so notes stay readable. Pick several for a slideshow.",
         1 => $"{BackgroundImagePaths[0]}\nClick to add more pictures, change or remove.",
-        _ => "Exported videos show these in order, each for an equal part of the song, with a fade between:\n" +
+        _ => "The live view and exported videos show these in order, each for an equal part of the song, with a fade between:\n" +
              string.Join("\n", BackgroundImagePaths.Select((p, i) => $"{i + 1}. {Path.GetFileName(p)}")) +
-             "\nThe live view shows the first one. Click to add more, change or remove."
+             "\nClick to add more, change or remove."
     };
 
     private string _watermarkText = string.Empty;
@@ -2110,7 +2112,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             .ToArray();
         StatusText = BackgroundImagePaths.Count == 1
             ? $"Background: {Path.GetFileName(BackgroundImagePaths[0])} (dimmed so notes stay readable)."
-            : $"{BackgroundImagePaths.Count} backgrounds: exports switch between them across the song.";
+            : $"{BackgroundImagePaths.Count} backgrounds: the live view and exports switch between them across the song.";
     }
 
     private void ChooseSoundFont()

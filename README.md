@@ -224,10 +224,10 @@ Under `Export`:
   finger fades in above its first key and fades out after its last note. Left-hand fingers use
   the left-hand colour, right-hand fingers the right-hand colour. Live and in exports.
 - `Background` - pictures behind the falling notes, cropped to fill and dimmed so the notes
-  stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the export
-  shows them in file-name order, each for an equal part of the song, with a 1.5 s fade
-  between them. The live view shows the first one. Click again to add more or remove them.
-  Without one, a dark gradient is used.
+  stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the live view
+  and the export show them in file-name order, each for an equal part of the song, with a
+  1.5 s fade between them. Click again to add more or remove them. Without one, a dark
+  gradient is used.
 - Watermark box - text such as your channel name, shown in the top-right corner.
 - `Chord names` (off by default) - the export names the chord being played at the top centre, with the next
   chord small beside it. Chords are found from the notes (triads, 7ths, sus, dim, slash

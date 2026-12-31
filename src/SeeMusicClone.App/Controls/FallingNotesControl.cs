@@ -99,9 +99,13 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(ShowFingerNumbers), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty BackgroundImagePathProperty = DependencyProperty.Register(
-        nameof(BackgroundImagePath), typeof(string), typeof(FallingNotesControl),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnBackgroundImagePathChanged));
+    public static readonly DependencyProperty BackgroundImagePathsProperty = DependencyProperty.Register(
+        nameof(BackgroundImagePaths), typeof(IReadOnlyList<string>), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(Array.Empty<string>(), FrameworkPropertyMetadataOptions.AffectsRender, OnBackgroundImagePathsChanged));
+
+    public static readonly DependencyProperty BackgroundSlideSecondsProperty = DependencyProperty.Register(
+        nameof(BackgroundSlideSeconds), typeof(double), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(double.PositiveInfinity, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty WatermarkTextProperty = DependencyProperty.Register(
         nameof(WatermarkText), typeof(string), typeof(FallingNotesControl),
@@ -163,10 +167,18 @@ public sealed class FallingNotesControl : FrameworkElement
         set => SetValue(ShowFingerNumbersProperty, value);
     }
 
-    public string? BackgroundImagePath
+    /// <summary>Pictures behind the notes, in order; several of them cross-fade across the song like the export.</summary>
+    public IReadOnlyList<string> BackgroundImagePaths
     {
-        get => (string?)GetValue(BackgroundImagePathProperty);
-        set => SetValue(BackgroundImagePathProperty, value);
+        get => (IReadOnlyList<string>)GetValue(BackgroundImagePathsProperty);
+        set => SetValue(BackgroundImagePathsProperty, value);
+    }
+
+    /// <summary>Seconds each background picture stays on screen before fading to the next.</summary>
+    public double BackgroundSlideSeconds
+    {
+        get => (double)GetValue(BackgroundSlideSecondsProperty);
+        set => SetValue(BackgroundSlideSecondsProperty, value);
     }
 
     public string? WatermarkText
@@ -175,30 +187,38 @@ public sealed class FallingNotesControl : FrameworkElement
         set => SetValue(WatermarkTextProperty, value);
     }
 
-    private ImageSource? _backgroundImage;
+    private List<ImageSource> _backgroundImages = new();
 
-    private static void OnBackgroundImagePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnBackgroundImagePathsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var control = (FallingNotesControl)d;
-        control._backgroundImage = null;
-        if (e.NewValue is not string path || !System.IO.File.Exists(path))
-            return;
+        var images = new List<ImageSource>();
+        if (e.NewValue is IReadOnlyList<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                // A missing or broken picture is skipped; the others still show.
+                if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
+                    continue;
 
-        // A broken picture just falls back to the gradient.
-        try
-        {
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad; // do not keep the file locked
-            image.UriSource = new Uri(path);
-            image.EndInit();
-            image.Freeze();
-            control._backgroundImage = image;
+                try
+                {
+                    var image = new BitmapImage();
+                    image.BeginInit();
+                    image.CacheOption = BitmapCacheOption.OnLoad; // do not keep the file locked
+                    image.UriSource = new Uri(path);
+                    image.EndInit();
+                    image.Freeze();
+                    images.Add(image);
+                }
+                catch (Exception)
+                {
+                    // Skip the broken picture.
+                }
+            }
         }
-        catch (Exception)
-        {
-            control._backgroundImage = null;
-        }
+
+        control._backgroundImages = images;
     }
 
     private static readonly IReadOnlyDictionary<PianoNote, NoteJudgement> EmptyJudgements =
@@ -622,13 +642,20 @@ public sealed class FallingNotesControl : FrameworkElement
     private void DrawBackground(DrawingContext dc, double width, double height)
     {
         var area = new Rect(0, 0, width, height);
-        if (_backgroundImage != null)
+        if (_backgroundImages.Count > 0)
         {
-            // Fill the area (crop, never stretch), then darken so notes stay readable.
+            // Same slideshow as the exported video: several pictures share the song evenly and
+            // cross-fade into each other. Fill the area (crop, never stretch), then darken so notes stay readable.
+            var (current, next, blend) = BackgroundSlideshow.GetSlide(
+                CurrentTime, _backgroundImages.Count, BackgroundSlideSeconds);
             dc.PushClip(new RectangleGeometry(area));
-            double scale = Math.Max(width / _backgroundImage.Width, height / _backgroundImage.Height);
-            double w = _backgroundImage.Width * scale, h = _backgroundImage.Height * scale;
-            dc.DrawImage(_backgroundImage, new Rect((width - w) / 2, (height - h) / 2, w, h));
+            DrawCoverImage(dc, _backgroundImages[current], width, height);
+            if (blend > 0 && next != current)
+            {
+                dc.PushOpacity(blend);
+                DrawCoverImage(dc, _backgroundImages[next], width, height);
+                dc.Pop();
+            }
             dc.Pop();
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), null, area);
             return;
@@ -636,6 +663,13 @@ public sealed class FallingNotesControl : FrameworkElement
 
         var gradient = new LinearGradientBrush(Color.FromRgb(24, 22, 34), Color.FromRgb(10, 10, 14), 90);
         dc.DrawRectangle(gradient, null, area);
+    }
+
+    private static void DrawCoverImage(DrawingContext dc, ImageSource image, double width, double height)
+    {
+        double scale = Math.Max(width / image.Width, height / image.Height);
+        double w = image.Width * scale, h = image.Height * scale;
+        dc.DrawImage(image, new Rect((width - w) / 2, (height - h) / 2, w, h));
     }
 
     /// <summary>Light bursts at the keyboard edge (the bottom of this control) and sparks above them.</summary>
