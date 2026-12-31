@@ -51,6 +51,61 @@ public sealed class BatchRendererOverlayTests
         Assert.DoesNotContain("enable", filter);
     }
 
+    [Fact]
+    public void BuildOverlayFilter_PositiveOffset_DelaysTheFootageFurther()
+    {
+        var options = new BatchRenderOptions { Width = 1920, Height = 1080, OverlayVideoOffsetSeconds = 2.5 };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 1, delaySeconds: 3);
+
+        Assert.Contains("setpts=PTS-STARTPTS+5.5/TB", filter);
+        Assert.Contains("enable='gte(t,5.5)'", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_OffsetWithoutTitleCard_ShowsFootageLater()
+    {
+        var options = new BatchRenderOptions { Width = 1920, Height = 1080, OverlayVideoOffsetSeconds = 2 };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 1, delaySeconds: 0);
+
+        Assert.Contains("setpts=PTS-STARTPTS+2/TB", filter);
+        Assert.Contains("enable='gte(t,2)'", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_NegativeOffset_ShowsFootageEarlierAndHidesItBeforeTheStart()
+    {
+        var options = new BatchRenderOptions { Width = 1920, Height = 1080, OverlayVideoOffsetSeconds = -1.5 };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 1, delaySeconds: 0);
+
+        Assert.Contains("setpts=PTS-STARTPTS-1.5/TB", filter);
+        Assert.DoesNotContain("enable", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_NegativeOffsetLargerThanTitleCard_StartsFootageInsideTheVideo()
+    {
+        var options = new BatchRenderOptions { Width = 1920, Height = 1080, OverlayVideoOffsetSeconds = -5 };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 2, delaySeconds: 3);
+
+        Assert.Contains("setpts=PTS-STARTPTS-2/TB", filter);
+        Assert.DoesNotContain("enable", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_OffsetThatExactlyCancelsTheTitleCard_IsThePlainStart()
+    {
+        var options = new BatchRenderOptions { Width = 1920, Height = 1080, OverlayVideoOffsetSeconds = -3 };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 2, delaySeconds: 3);
+
+        Assert.Contains("setpts=PTS-STARTPTS+0/TB", filter);
+        Assert.DoesNotContain("enable", filter);
+    }
+
     [Theory]
     [InlineData(1920, 1080, 614)]
     [InlineData(3840, 2160, 1228)]

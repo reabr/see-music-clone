@@ -669,6 +669,18 @@
                                       IsEnabled="{Binding CanShowSourceVideo}"
                                       Margin="0,4,20,4"
                                       ToolTip="For songs opened from a video: show the original video in the top-right corner of the export"/>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage sync" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="-10" Maximum="10" Width="130"
+                                        Value="{Binding SourceVideoOffsetSeconds}"
+                                        SmallChange="0.1" LargeChange="1"
+                                        IsEnabled="{Binding CanShowSourceVideo}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Shifts the source video against the notes in exports: positive shows the footage later (it starts that many seconds after the notes), negative shows it earlier (the first seconds of the footage are skipped)"/>
+                                <Border Style="{StaticResource ValueBadge}" MinWidth="64">
+                                    <TextBlock Text="{Binding SourceVideoOffsetString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
                         </WrapPanel>
                     </TabItem>
 

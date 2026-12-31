@@ -62,6 +62,13 @@ public sealed class BatchRenderOptions
     /// </summary>
     public string? OverlayVideoPath { get; set; }
 
+    /// <summary>
+    /// Shifts the source-video overlay in time against the notes: positive shows the footage later
+    /// (it starts that many seconds after the notes), negative shows it earlier (the first seconds
+    /// of the footage are skipped). The title-card delay comes on top of this.
+    /// </summary>
+    public double OverlayVideoOffsetSeconds { get; set; }
+
     /// <summary>Name the chord being played (and the next one) at the top of the video.</summary>
     public bool ShowChordNames { get; set; }
 

@@ -1019,6 +1019,28 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public bool CanShowSourceVideo => Song?.SourceVideoPath != null && !IsExporting;
 
+    private double _sourceVideoOffsetSeconds;
+    /// <summary>
+    /// Shifts the source video in time against the notes in exports: positive shows the footage
+    /// later (it starts that many seconds after the notes), negative shows it earlier (skips the
+    /// first seconds of the footage). Kept between -10 and +10 seconds.
+    /// </summary>
+    public double SourceVideoOffsetSeconds
+    {
+        get => _sourceVideoOffsetSeconds;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 2), -10.0, 10.0);
+            if (SetField(ref _sourceVideoOffsetSeconds, clamped))
+            {
+                OnPropertyChanged(nameof(SourceVideoOffsetString));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string SourceVideoOffsetString => $"{SourceVideoOffsetSeconds:+0.00;-0.00;0.00}s";
+
     private string? _soundFontPath;
     /// <summary>SoundFont chosen for piano sound, live and in exports. Null uses the built-in piano, if any.</summary>
     public string? SoundFontPath
@@ -2216,7 +2238,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             SoundFontPath = EffectiveSoundFontPath,
             OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
                 ? songToExport.SourceVideoPath
-                : null
+                : null,
+            OverlayVideoOffsetSeconds = SourceVideoOffsetSeconds
         };
 
         clip = null;
@@ -3089,6 +3112,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             if (settings?.ShowSourceVideo is { } savedShowSourceVideo)
                 ShowSourceVideo = savedShowSourceVideo;
+            if (settings?.SourceVideoOffsetSeconds is { } savedSourceVideoOffset)
+                SourceVideoOffsetSeconds = savedSourceVideoOffset;
 
             if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
                 SoundFontPath = settings.SoundFontPath;
@@ -3183,6 +3208,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 NormalizeLoudness = NormalizeLoudness,
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
+                SourceVideoOffsetSeconds = SourceVideoOffsetSeconds,
                 PlayPianoSound = PlayPianoSound,
                 ExportSound = SelectedExportSound.DisplayName,
                 ExportHands = SelectedExportHands.DisplayName,
@@ -3285,6 +3311,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? SoundFontPath { get; set; }
 
         public bool? ShowSourceVideo { get; set; }
+
+        public double? SourceVideoOffsetSeconds { get; set; }
 
         public bool? PlayPianoSound { get; set; }
 

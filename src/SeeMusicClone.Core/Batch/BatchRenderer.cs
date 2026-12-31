@@ -683,20 +683,25 @@ public sealed class BatchRenderer
     /// <summary>
     /// Picture-in-picture of the source video in the top-right corner, above the falling notes.
     /// About a third of the width in landscape, half in portrait (Shorts), with a thin light border.
+    /// <see cref="BatchRenderOptions.OverlayVideoOffsetSeconds"/> shifts the footage against the notes:
+    /// a positive shift shows it later, a negative shift earlier (its head is skipped).
     /// </summary>
     public static string BuildOverlayFilter(BatchRenderOptions options, int overlayInput, double delaySeconds)
     {
         var (pipWidth, margin, border) = GetOverlayLayout(options.Width, options.Height);
-        var delay = delaySeconds.ToString("0.###", CultureInfo.InvariantCulture);
+        double shiftSeconds = delaySeconds + options.OverlayVideoOffsetSeconds;
+        var shift = Math.Abs(shiftSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+        // Positive shift: "+3/TB" (later). Negative shift: "-2/TB" (earlier; frames before the start are dropped).
+        var shiftExpression = shiftSeconds >= 0 ? $"+{shift}" : $"-{shift}";
 
         var pip =
             $"[{overlayInput}:v]scale={pipWidth}:-2," +
             $"pad=iw+{2 * border}:ih+{2 * border}:{border}:{border}:color=white@0.85," +
-            $"setpts=PTS-STARTPTS+{delay}/TB[pip]";
+            $"setpts=PTS-STARTPTS{shiftExpression}/TB[pip]";
 
         var overlay = $"[0:v][pip]overlay=W-w-{margin}:{margin}:eof_action=pass";
-        if (delaySeconds > 0)
-            overlay += $":enable='gte(t,{delay})'";
+        if (shiftSeconds > 1e-9)
+            overlay += $":enable='gte(t,{shift})'";
 
         return $"{pip};{overlay}[outv]";
     }

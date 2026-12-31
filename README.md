@@ -325,7 +325,11 @@ same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.
 
 When a song was opened from a video and `Show video` is on, the original video is
 overlaid picture-in-picture in the top-right corner (about a third of the width in
-landscape, half in Shorts), starting with the notes after the title card.
+landscape, half in Shorts), starting with the notes after the title card. The
+`Footage sync` slider next to it (from -10 s to +10 s) shifts the footage against the
+notes: a positive value shows the footage later (it starts that many seconds after the
+notes), a negative value shows it earlier (the first seconds of the footage are skipped).
+The value is remembered in the settings file.
 
 For batch export, choose:
 
