@@ -54,7 +54,9 @@ Landing page: https://reabr.github.io/see-music-clone/
 - Practice progress: every finished practice run is saved per song, and the `Progress` badge in
   the Practice tab shows the best run's accuracy and how many runs were played
 - Save MusicXML: write the notes as a two-staff piano score (right hand treble, left hand bass)
-  for MuseScore or printing; timing is written at 120 BPM in 4/4 so the seconds are kept
+  for MuseScore or printing; timing is written at 120 BPM in 4/4 so the seconds are kept.
+  The key signature is detected from the notes (sharps or flats), black keys are spelled for
+  that key, and notes outside it carry their own sharp, flat or natural sign
 - Note editor: click a falling note to select it, drag it to another pitch or time, double-click
   empty space to add a note, press Delete to remove it, and Quantize to snap notes to a grid
   (Undo/Redo with Ctrl+Z / Ctrl+Y); edited notes play, export and save as MIDI

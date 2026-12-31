@@ -35,6 +35,7 @@ public sealed class MusicXmlWriterTests
         Assert.Equal("2", doc.Descendants("staves").Single().Value);
         Assert.Equal("My Song", doc.Descendants("work-title").Single().Value);
         Assert.Equal("120", doc.Descendants("sound").Single().Attribute("tempo")!.Value);
+        Assert.Equal("0", doc.Descendants("key").Elements("fifths").Single().Value); // C major
         Assert.Equal(2, doc.Descendants("clef").Count());
     }
 
@@ -81,13 +82,71 @@ public sealed class MusicXmlWriterTests
     }
 
     [Fact]
-    public void Write_SharpNotesUseAnAlter()
+    public void Write_DMajorKey_GetsTwoSharpsAndSpellsBlackKeysAsSharps()
     {
-        var xml = MusicXmlWriter.Write(Song(Note(61, 0, 0.5, Hand.Right)));
+        // D major scale: D E F# G A B C# D.
+        var song = Song(
+            Note(62, 0.0, 0.5, Hand.Right), Note(64, 0.5, 0.5, Hand.Right), Note(66, 1.0, 0.5, Hand.Right),
+            Note(67, 1.5, 0.5, Hand.Right), Note(69, 2.0, 0.5, Hand.Right), Note(71, 2.5, 0.5, Hand.Right),
+            Note(73, 3.0, 0.5, Hand.Right), Note(74, 3.5, 0.5, Hand.Right));
 
-        var pitch = Parse(xml).Descendants("pitch").First();
-        Assert.Equal("C", pitch.Element("step")!.Value);
-        Assert.Equal("1", pitch.Element("alter")!.Value);
+        var doc = Parse(MusicXmlWriter.Write(song));
+
+        Assert.Equal("2", doc.Descendants("key").Elements("fifths").Single().Value);
+        var notes = doc.Descendants("note").ToList();
+        var fSharp = notes.Single(n => n.Element("pitch")!.Element("step")!.Value == "F");
+        Assert.Equal("1", fSharp.Element("pitch")!.Element("alter")!.Value);
+        Assert.Null(fSharp.Element("accidental")); // F# is part of the signature
+        var cSharp = notes.Single(n => n.Element("pitch")!.Element("step")!.Value == "C");
+        Assert.Equal("1", cSharp.Element("pitch")!.Element("alter")!.Value);
+        Assert.Null(cSharp.Element("accidental")); // C# is part of the signature
+    }
+
+    [Fact]
+    public void Write_FMajorKey_GetsOneFlatAndSpellsBFlatAsBFlat()
+    {
+        // F major scale: F G A Bb C D E F.
+        var song = Song(
+            Note(65, 0.0, 0.5, Hand.Right), Note(67, 0.5, 0.5, Hand.Right), Note(69, 1.0, 0.5, Hand.Right),
+            Note(70, 1.5, 0.5, Hand.Right), Note(72, 2.0, 0.5, Hand.Right), Note(74, 2.5, 0.5, Hand.Right),
+            Note(76, 3.0, 0.5, Hand.Right), Note(77, 3.5, 0.5, Hand.Right));
+
+        var doc = Parse(MusicXmlWriter.Write(song));
+
+        Assert.Equal("-1", doc.Descendants("key").Elements("fifths").Single().Value);
+        var bFlat = doc.Descendants("note").Single(n => n.Element("pitch")!.Element("step")!.Value == "B");
+        Assert.Equal("-1", bFlat.Element("pitch")!.Element("alter")!.Value);
+        Assert.Equal("4", bFlat.Element("pitch")!.Element("octave")!.Value);
+        Assert.Null(bFlat.Element("accidental")); // Bb is part of the signature
+    }
+
+    [Fact]
+    public void Write_NotesOutsideTheKey_GetTheirOwnAccidentals()
+    {
+        // D major (F# and C# in the signature) with a G sharp and an F natural.
+        var song = Song(
+            Note(62, 0.0, 0.5, Hand.Right), Note(64, 0.5, 0.5, Hand.Right), Note(66, 1.0, 0.5, Hand.Right),
+            Note(67, 1.5, 0.5, Hand.Right), Note(69, 2.0, 0.5, Hand.Right), Note(71, 2.5, 0.5, Hand.Right),
+            Note(73, 3.0, 0.5, Hand.Right), Note(74, 3.5, 0.5, Hand.Right),
+            Note(68, 4.0, 0.5, Hand.Right), Note(65, 4.5, 0.5, Hand.Right));
+
+        var doc = Parse(MusicXmlWriter.Write(song));
+
+        Assert.Equal("2", doc.Descendants("key").Elements("fifths").Single().Value);
+        var notes = doc.Descendants("note").ToList();
+        var gSharp = notes.Single(n => n.Element("pitch")!.Element("step")!.Value == "G"
+                                       && n.Element("pitch")!.Element("alter")?.Value == "1");
+        Assert.Equal("sharp", gSharp.Element("accidental")!.Value);
+        Assert.Equal("4", gSharp.Element("pitch")!.Element("octave")!.Value); // G#4, 4.0 s
+        var fNatural = notes.Single(n => n.Element("pitch")!.Element("step")!.Value == "F"
+                                         && n.Element("pitch")!.Element("alter") == null);
+        Assert.Equal("natural", fNatural.Element("accidental")!.Value);
+        Assert.Equal("4", fNatural.Element("pitch")!.Element("octave")!.Value); // F4, 4.5 s
+        // The F# and C# of the scale are plain sharps from the signature.
+        var signatureSharps = notes.Where(n => n.Element("pitch")!.Element("step")!.Value is "F" or "C"
+                                               && n.Element("pitch")!.Element("alter")?.Value == "1").ToList();
+        Assert.Equal(2, signatureSharps.Count);
+        Assert.All(signatureSharps, n => Assert.Null(n.Element("accidental")));
     }
 
     [Fact]
