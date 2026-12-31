@@ -360,6 +360,10 @@ public sealed class BatchRenderer
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),
+            // Full-frame footage replaces the background: the frames leave it transparent for ffmpeg's overlay.
+            TransparentBackground =
+                options.OverlayVideoLayout == OverlayVideoLayout.FullFrame &&
+                !string.IsNullOrWhiteSpace(options.OverlayVideoPath),
             WatermarkText = options.WatermarkText,
             Chords = options.ShowChordNames ? ChordDetector.Detect(song.Notes) : Array.Empty<ChordSpan>(),
             Difficulty = options.ShowDifficulty ? DifficultyRating.Compute(song.Notes) : null
@@ -681,15 +685,22 @@ public sealed class BatchRenderer
     private static string Fmt(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Picture-in-picture of the source video in the top-right corner, above the falling notes.
-    /// About a third of the width in landscape, half in portrait (Shorts), with a thin light border.
+    /// Places the source video in the exported video. Picture-in-picture
+    /// (<see cref="OverlayVideoLayout.PictureInPicture"/>, the default) puts it in the top-right
+    /// corner above the falling notes: about a third of the width in landscape, half in portrait
+    /// (Shorts), with a thin light border. <see cref="OverlayVideoLayout.FullFrame"/> shows the
+    /// footage behind the notes instead (their frames are rendered with a transparent background,
+    /// see <see cref="FrameRenderer.TransparentBackground"/>).
     /// <see cref="BatchRenderOptions.OverlayVideoOffsetSeconds"/> shifts the footage against the notes:
     /// a positive shift shows it later, a negative shift earlier (its head is skipped).
     /// </summary>
     public static string BuildOverlayFilter(BatchRenderOptions options, int overlayInput, double delaySeconds)
     {
-        var (pipWidth, margin, border) = GetOverlayLayout(options.Width, options.Height);
         double shiftSeconds = delaySeconds + options.OverlayVideoOffsetSeconds;
+        if (options.OverlayVideoLayout == OverlayVideoLayout.FullFrame)
+            return BuildFullFrameOverlayFilter(options, overlayInput, shiftSeconds);
+
+        var (pipWidth, margin, border) = GetOverlayLayout(options.Width, options.Height);
         var shift = Math.Abs(shiftSeconds).ToString("0.###", CultureInfo.InvariantCulture);
         // Positive shift: "+3/TB" (later). Negative shift: "-2/TB" (earlier; frames before the start are dropped).
         var shiftExpression = shiftSeconds >= 0 ? $"+{shift}" : $"-{shift}";
@@ -704,6 +715,58 @@ public sealed class BatchRenderer
             overlay += $":enable='gte(t,{shift})'";
 
         return $"{pip};{overlay}[outv]";
+    }
+
+    // Full-frame footage is darkened this much so the notes stay readable on any video.
+    private const string FullFrameDim = "rr=0.68:gg=0.68:bb=0.68";
+
+    // Flat fill shown before and after the footage (the dark gradient's shade), so the frame never flashes black.
+    private const string FullFrameFill = "0x121019";
+
+    /// <summary>
+    /// Full-frame layout: the footage is scaled and cropped to cover the whole frame, darkened, and
+    /// put behind the notes. The notes' frames arrive with a transparent background (premultiplied
+    /// alpha), so they are overlaid on the footage. Before the footage starts (positive shift,
+    /// title-card delay) a dark fill shows; after it ends its last frame is held to the end of the
+    /// video (the overlay repeats the last frame of its secondary input).
+    /// </summary>
+    private static string BuildFullFrameOverlayFilter(BatchRenderOptions options, int overlayInput, double shiftSeconds)
+    {
+        var size = $"{options.Width}x{options.Height}";
+        var fps = options.Fps.ToString(CultureInfo.InvariantCulture);
+
+        string timing;
+        var enable = string.Empty;
+        if (shiftSeconds > 1e-9)
+        {
+            // Positive shift: "+3/TB" starts the footage later; it is shown from that moment on.
+            var shift = Fmt(shiftSeconds);
+            timing = $"setpts=PTS-STARTPTS+{shift}/TB";
+            enable = $":enable='gte(t,{shift})'";
+        }
+        else if (shiftSeconds < -1e-9)
+        {
+            // Negative shift: skip the head of the footage instead of moving it before the start
+            // (negative timestamps would add a frame to the output).
+            timing = $"trim=start={Fmt(-shiftSeconds)},setpts=PTS-STARTPTS";
+        }
+        else
+        {
+            timing = "setpts=PTS-STARTPTS";
+        }
+
+        var footage =
+            $"[{overlayInput}:v]scale={size}:force_original_aspect_ratio=increase,crop={options.Width}:{options.Height},fps={fps}," +
+            $"colorchannelmixer={FullFrameDim},{timing}[foot]";
+
+        // The RGB overlay keeps the footage's colour range; without it the round trip through the
+        // notes' RGB frames would wash it out.
+        return footage +
+               $";color=c={FullFrameFill}:s={size}:r={fps}[fill]" +
+               $";[fill][foot]overlay=0:0:format=rgb{enable}[footOnFill]" +
+               $";[footOnFill]format=yuv420p,setparams=range=tv[bg]" +
+               $";[0:v]setparams=alpha_mode=premultiplied[notes]" +
+               $";[bg][notes]overlay=0:0:format=rgb:alpha=premultiplied:shortest=1[outv]";
     }
 
     public static (int PipWidth, int Margin, int Border) GetOverlayLayout(int width, int height)

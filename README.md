@@ -57,7 +57,8 @@ YouTube-ready MP4 videos with sound.
   the level YouTube and Shorts normalise to, so the video plays as loud as other videos
 - Hardware video encoding (NVIDIA NVENC, Intel Quick Sync, AMD AMF) chosen automatically when the
   graphics card supports it, falling back to the CPU (x264) so an export never fails over the encoder
-- Songs opened from a video can show that video picture-in-picture in the export
+- Songs opened from a video can show that video in the export: picture-in-picture in the
+  corner or full frame behind the falling notes
 - Cancel any export; progress shows an estimate of the time left
 - Left/right hand colours follow the hands, not a fixed split at middle C
 - Video look: glowing notes, light bursts and sparks on key hits, gradient, picture or
@@ -323,13 +324,18 @@ General MIDI game sets such as `Touhou.sf2` have small, short piano samples.
 Note speed is tuned for 1080p and scaled with the frame size, so a 4K video shows the
 same notes on screen as 1080p, only sharper. 4K at 60 fps is slow to render.
 
-When a song was opened from a video and `Show video` is on, the original video is
-overlaid picture-in-picture in the top-right corner (about a third of the width in
-landscape, half in Shorts), starting with the notes after the title card. The
-`Footage sync` slider next to it (from -10 s to +10 s) shifts the footage against the
-notes: a positive value shows the footage later (it starts that many seconds after the
-notes), a negative value shows it earlier (the first seconds of the footage are skipped).
-The value is remembered in the settings file.
+When a song was opened from a video and `Show video` is on, the original video is shown
+in the export. `Footage layout` picks where: `Picture in picture (corner)` overlays it in
+the top-right corner (about a third of the width in landscape, half in Shorts), and
+`Full frame (behind the notes)` fills the whole frame behind the falling notes and
+keyboard — the footage then replaces the background (gradient, pictures) and is darkened
+so the notes stay readable. In both layouts the footage starts with the notes after the
+title card; with full frame, a dark fill shows until the footage starts and the last
+footage frame is held after it ends. The `Footage sync` slider (from -10 s to +10 s)
+shifts the footage against the notes: a positive value shows the footage later (it starts
+that many seconds after the notes), a negative value shows it earlier (the first seconds
+of the footage are skipped). The layout and the slider value are remembered in the
+settings file.
 
 For batch export, choose:
 

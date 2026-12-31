@@ -350,6 +350,59 @@ public sealed class FrameRendererTests
         Assert.Equal(width * height * 4, pixels.Length);
     }
 
+    [Fact]
+    public void RenderFrame_WithTransparentBackground_LeavesTheEmptyBackgroundTransparent()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right }
+        };
+        using var renderer = new FrameRenderer(640, 360)
+        {
+            ShowEffects = false,
+            ShowNoteLabels = false,
+            TransparentBackground = true
+        };
+
+        // 0.4 s into a 1 s note at 140 px/s: the note's body covers the middle of the frame.
+        var pixels = renderer.RenderFrame(notes, timeSeconds: 0.4);
+
+        Assert.Equal(0, AlphaAt(pixels, 640, 2, 2)); // top-left corner: nothing drawn there
+        Assert.True(CountOpaquePixels(pixels, 640, 250) > 0, "the note's body should stay opaque");
+        Assert.Equal(255, AlphaAt(pixels, 640, 30, 352)); // a white key at the bottom is opaque
+    }
+
+    [Fact]
+    public void RenderFrame_DefaultBackground_IsOpaque()
+    {
+        using var renderer = new FrameRenderer(640, 360);
+
+        var pixels = renderer.RenderFrame(Array.Empty<PianoNote>(), timeSeconds: 0);
+
+        Assert.Equal(255, AlphaAt(pixels, 640, 2, 2));
+    }
+
+    [Fact]
+    public void RenderTitleFrame_WithTransparentBackground_StaysOpaque()
+    {
+        using var renderer = new FrameRenderer(640, 360) { TransparentBackground = true };
+
+        var pixels = renderer.RenderTitleFrame("Moonlight Sonata");
+
+        Assert.Equal(255, AlphaAt(pixels, 640, 2, 2));
+    }
+
+    private static int AlphaAt(byte[] frame, int width, int x, int y) => frame[(y * width + x) * 4 + 3];
+
+    private static int CountOpaquePixels(byte[] frame, int width, int row)
+    {
+        int count = 0;
+        for (int x = 0; x < width; x++)
+            if (AlphaAt(frame, width, x, row) == 255)
+                count++;
+        return count;
+    }
+
     // Counts pixels of the right-hand colour (255,138,101) in a row of a BGRA frame.
     private static int CountNoteColourPixels(byte[] frame, int width, int row)
     {

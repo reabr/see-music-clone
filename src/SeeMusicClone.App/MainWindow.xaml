@@ -668,7 +668,7 @@
                                       IsChecked="{Binding ShowSourceVideo}"
                                       IsEnabled="{Binding CanShowSourceVideo}"
                                       Margin="0,4,20,4"
-                                      ToolTip="For songs opened from a video: show the original video in the top-right corner of the export"/>
+                                      ToolTip="For songs opened from a video: show the original video in the export, either picture-in-picture in the corner or full frame behind the notes (see Footage layout)"/>
                             <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Footage sync" Style="{StaticResource FieldLabel}"/>
                                 <Slider Minimum="-10" Maximum="10" Width="130"
@@ -680,6 +680,15 @@
                                 <Border Style="{StaticResource ValueBadge}" MinWidth="64">
                                     <TextBlock Text="{Binding SourceVideoOffsetString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
                                 </Border>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage layout" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding SourceVideoLayouts}"
+                                          SelectedItem="{Binding SelectedSourceVideoLayout}"
+                                          DisplayMemberPath="DisplayName"
+                                          IsEnabled="{Binding CanShowSourceVideo}"
+                                          Width="210"
+                                          ToolTip="Where the source video sits in the export: picture in picture in the top-right corner, or full frame behind the falling notes (the footage is darkened so the notes stay readable)"/>
                             </StackPanel>
                         </WrapPanel>
                     </TabItem>

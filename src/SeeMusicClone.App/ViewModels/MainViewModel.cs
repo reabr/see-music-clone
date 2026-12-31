@@ -1041,6 +1041,24 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public string SourceVideoOffsetString => $"{SourceVideoOffsetSeconds:+0.00;-0.00;0.00}s";
 
+    public IReadOnlyList<SourceVideoLayoutOption> SourceVideoLayouts { get; } = new[]
+    {
+        new SourceVideoLayoutOption("Picture in picture (corner)", OverlayVideoLayout.PictureInPicture),
+        new SourceVideoLayoutOption("Full frame (behind the notes)", OverlayVideoLayout.FullFrame)
+    };
+
+    private SourceVideoLayoutOption? _selectedSourceVideoLayout;
+    /// <summary>Where the source video sits in exports: a corner picture-in-picture, or the full frame behind the notes.</summary>
+    public SourceVideoLayoutOption SelectedSourceVideoLayout
+    {
+        get => _selectedSourceVideoLayout ??= SourceVideoLayouts[0];
+        set
+        {
+            if (SetField(ref _selectedSourceVideoLayout, value ?? SourceVideoLayouts[0]))
+                SaveUserSettings();
+        }
+    }
+
     private string? _soundFontPath;
     /// <summary>SoundFont chosen for piano sound, live and in exports. Null uses the built-in piano, if any.</summary>
     public string? SoundFontPath
@@ -2239,7 +2257,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             OverlayVideoPath = ShowSourceVideo && File.Exists(songToExport.SourceVideoPath)
                 ? songToExport.SourceVideoPath
                 : null,
-            OverlayVideoOffsetSeconds = SourceVideoOffsetSeconds
+            OverlayVideoOffsetSeconds = SourceVideoOffsetSeconds,
+            OverlayVideoLayout = SelectedSourceVideoLayout.Layout
         };
 
         clip = null;
@@ -3114,6 +3133,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowSourceVideo = savedShowSourceVideo;
             if (settings?.SourceVideoOffsetSeconds is { } savedSourceVideoOffset)
                 SourceVideoOffsetSeconds = savedSourceVideoOffset;
+            var savedSourceVideoLayout = SourceVideoLayouts.FirstOrDefault(o => o.DisplayName == settings?.SourceVideoLayout);
+            if (savedSourceVideoLayout != null)
+                _selectedSourceVideoLayout = savedSourceVideoLayout;
 
             if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
                 SoundFontPath = settings.SoundFontPath;
@@ -3209,6 +3231,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SoundFontPath = SoundFontPath,
                 ShowSourceVideo = ShowSourceVideo,
                 SourceVideoOffsetSeconds = SourceVideoOffsetSeconds,
+                SourceVideoLayout = SelectedSourceVideoLayout.DisplayName,
                 PlayPianoSound = PlayPianoSound,
                 ExportSound = SelectedExportSound.DisplayName,
                 ExportHands = SelectedExportHands.DisplayName,
@@ -3313,6 +3336,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowSourceVideo { get; set; }
 
         public double? SourceVideoOffsetSeconds { get; set; }
+
+        public string? SourceVideoLayout { get; set; }
 
         public bool? PlayPianoSound { get; set; }
 

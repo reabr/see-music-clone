@@ -69,6 +69,12 @@ public sealed class BatchRenderOptions
     /// </summary>
     public double OverlayVideoOffsetSeconds { get; set; }
 
+    /// <summary>
+    /// Where the source video sits: picture-in-picture in the corner (default) or full-frame
+    /// behind the falling notes. Only matters while <see cref="OverlayVideoPath"/> is set.
+    /// </summary>
+    public OverlayVideoLayout OverlayVideoLayout { get; set; } = OverlayVideoLayout.PictureInPicture;
+
     /// <summary>Name the chord being played (and the next one) at the top of the video.</summary>
     public bool ShowChordNames { get; set; }
 

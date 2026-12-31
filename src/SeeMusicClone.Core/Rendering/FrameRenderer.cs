@@ -72,6 +72,13 @@ public sealed class FrameRenderer : IDisposable
     public string? WatermarkText { get; set; }
 
     /// <summary>
+    /// Leave everything the notes, keys and effects do not paint transparent instead of drawing the
+    /// dark gradient or background pictures, so a full-frame source video can show behind the notes
+    /// (ffmpeg overlays these frames on the footage). The title card stays opaque.
+    /// </summary>
+    public bool TransparentBackground { get; set; }
+
+    /// <summary>
     /// Optional background pictures behind the falling notes, dimmed for readability. With several,
     /// each shows for <see cref="BackgroundSlideSeconds"/> and cross-fades into the next.
     /// </summary>
@@ -218,7 +225,9 @@ public sealed class FrameRenderer : IDisposable
 
         double keyboardHeight = GetKeyboardHeight();
         double fallAreaHeight = Height - keyboardHeight;
-        DrawBackground(canvas, (float)fallAreaHeight, timeSeconds);
+        // Full-frame source video: the footage is the background, so the canvas stays transparent.
+        if (!TransparentBackground)
+            DrawBackground(canvas, (float)fallAreaHeight, timeSeconds);
 
         var keys = PianoLayout.Compute(Width, keyboardHeight, lowestNote: KeyRange.Lowest, highestNote: KeyRange.Highest);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
