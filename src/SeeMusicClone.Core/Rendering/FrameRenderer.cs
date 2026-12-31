@@ -47,6 +47,15 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Glow, key-hit light bursts and sparks. Off gives the plain classic look.</summary>
     public bool ShowEffects { get; set; } = true;
 
+    /// <summary>Shape of the particles thrown up from struck keys (while <see cref="ShowEffects"/> is on).</summary>
+    public ParticleStyle Particles { get; set; } = ParticleStyle.Sparks;
+
+    /// <summary>How many particles each struck key gives off.</summary>
+    public ParticleDensity ParticleAmount { get; set; } = ParticleDensity.Normal;
+
+    /// <summary>Simulated LED strip just above the keys: each LED lights in the hand colour of the key played.</summary>
+    public bool ShowLedStrip { get; set; }
+
     /// <summary>Draw the live sheet-music panel (the measure being played) in the top-left corner.</summary>
     public bool ShowSheetMusic { get; set; }
 
@@ -298,6 +307,9 @@ public sealed class FrameRenderer : IDisposable
                 canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width), (float)(keyTop + key.Height)), paint);
             }
 
+            if (ShowLedStrip)
+                DrawLedStrip(canvas, keys, activeKeyStates, (float)keyboardTop, whiteKeyWidth);
+
             if (ShowEffects)
                 DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
         }
@@ -417,7 +429,7 @@ public sealed class FrameRenderer : IDisposable
             paint.Shader = null;
         }
 
-        // Sparks add light (Plus blend) so they glow on dark backgrounds instead of greying them.
+        // Particles add light (Plus blend) so they glow on dark backgrounds instead of greying them.
         using var sparkGlow = new SKPaint
         {
             IsAntialias = true,
@@ -425,21 +437,130 @@ public sealed class FrameRenderer : IDisposable
             MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(1.5f, whiteKeyWidth * 0.12f))
         };
         using var sparkCore = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Plus };
-        foreach (var spark in HitEffects.GetSparks(notes, timeSeconds))
+        using var trailGlow = new SKPaint
         {
-            if (!keyByNote.TryGetValue(spark.NoteNumber, out var key))
+            IsAntialias = true,
+            BlendMode = SKBlendMode.Plus,
+            Style = SKPaintStyle.Stroke,
+            StrokeCap = SKStrokeCap.Round,
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(1.5f, whiteKeyWidth * 0.1f))
+        };
+        using var trailCore = new SKPaint
+        {
+            IsAntialias = true,
+            BlendMode = SKBlendMode.Plus,
+            Style = SKPaintStyle.Stroke,
+            StrokeCap = SKStrokeCap.Round
+        };
+        foreach (var particle in HitEffects.GetParticles(notes, timeSeconds, Particles, ParticleAmount))
+        {
+            if (!keyByNote.TryGetValue(particle.NoteNumber, out var key))
                 continue;
 
-            float x = (float)(key.X + key.Width / 2 + spark.OffsetX * whiteKeyWidth);
-            float y = keyboardTop - (float)(spark.Rise * keyboardTop);
-            float r = Math.Max(1.2f, (float)(spark.Size * whiteKeyWidth));
-            byte alpha = (byte)(255 * Math.Clamp(spark.Alpha, 0, 1));
-            var color = GetNoteColor(spark.IsRightHand);
+            float x = (float)(key.X + key.Width / 2 + particle.OffsetX * whiteKeyWidth);
+            float headY = keyboardTop - (float)(particle.Rise * keyboardTop);
+            float tailY = headY + (float)(particle.Length * keyboardTop);
+            float r = Math.Max(1.2f, (float)(particle.Size * whiteKeyWidth));
+            byte alpha = (byte)(255 * Math.Clamp(particle.Alpha, 0, 1));
+            var color = GetNoteColor(particle.IsRightHand);
 
-            sparkGlow.Color = color.WithAlpha(alpha);
-            canvas.DrawCircle(x, y, r * 2.2f, sparkGlow);
-            sparkCore.Color = Lighten(color, 0.6).WithAlpha(alpha);
-            canvas.DrawCircle(x, y, r * 0.7f, sparkCore);
+            if (Particles == ParticleStyle.Rays)
+            {
+                // A soft beam: bright at its foot (nearest the keyboard), fading to nothing at the head.
+                if (tailY - headY < 1f)
+                    continue;
+                using var shader = SKShader.CreateLinearGradient(
+                    new SKPoint(x, headY),
+                    new SKPoint(x, tailY),
+                    new[] { color.WithAlpha(0), color.WithAlpha(alpha) },
+                    null,
+                    SKShaderTileMode.Clamp);
+                using var rayPaint = new SKPaint { IsAntialias = true, BlendMode = SKBlendMode.Plus, Shader = shader };
+                canvas.DrawRect(new SKRect(x - r, headY, x + r, tailY), rayPaint);
+            }
+            else if (Particles == ParticleStyle.Streaks)
+            {
+                // A thin trail with a rounded head at the top and a dimmer halo around it.
+                trailGlow.Color = color.WithAlpha((byte)(alpha * 0.8));
+                trailGlow.StrokeWidth = r * 2.4f;
+                canvas.DrawLine(x, headY, x, tailY, trailGlow);
+                trailCore.Color = Lighten(color, 0.6).WithAlpha(alpha);
+                trailCore.StrokeWidth = Math.Max(1.2f, r * 0.9f);
+                canvas.DrawLine(x, headY, x, tailY, trailCore);
+            }
+            else
+            {
+                // Sparks and embers are glowing dots; embers are a little softer and warmer.
+                bool ember = Particles == ParticleStyle.Embers;
+                sparkGlow.Color = color.WithAlpha(ember ? (byte)(alpha * 0.85) : alpha);
+                canvas.DrawCircle(x, headY, r * (ember ? 2.6f : 2.2f), sparkGlow);
+                sparkCore.Color = Lighten(color, ember ? 0.45 : 0.6).WithAlpha(alpha);
+                canvas.DrawCircle(x, headY, r * 0.7f, sparkCore);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Simulated LED strip on the keyboard's top edge: a dark rail with one LED above each key.
+    /// A key that is down lights its LED in the hand colour, with a glow around it and a soft wash
+    /// of light rising into the falling notes.
+    /// </summary>
+    private void DrawLedStrip(
+        SKCanvas canvas,
+        IReadOnlyList<KeyRect> keys,
+        IReadOnlyDictionary<int, ActiveKeyState> activeKeyStates,
+        float keyboardTop,
+        float whiteKeyWidth)
+    {
+        float ledHeight = Math.Max(2f, whiteKeyWidth * 0.2f);
+        float railTop = keyboardTop - ledHeight * 2.2f;
+
+        using (var rail = new SKPaint { IsAntialias = true, Color = new SKColor(28, 27, 34, 210) })
+            canvas.DrawRect(new SKRect(0, railTop, Width, railTop + ledHeight), rail);
+
+        using var led = new SKPaint { IsAntialias = true };
+        using var ledGlow = new SKPaint
+        {
+            IsAntialias = true,
+            BlendMode = SKBlendMode.Plus,
+            MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(2f, ledHeight * 0.6f))
+        };
+        float washHeight = keyboardTop * 0.22f;
+
+        foreach (var key in keys)
+        {
+            activeKeyStates.TryGetValue(key.NoteNumber, out var state);
+            float cx = (float)(key.X + key.Width / 2);
+            float ledWidth = (float)Math.Max(ledHeight, key.Width * (key.IsBlack ? 0.85 : 0.6));
+            var ledRect = new SKRect(cx - ledWidth / 2, railTop + ledHeight * 0.15f, cx + ledWidth / 2, railTop + ledHeight * 0.85f);
+
+            if (state == null || state.GlowAmount <= 0)
+            {
+                led.Color = new SKColor(72, 70, 82, 170);
+                canvas.DrawRoundRect(ledRect, ledHeight * 0.35f, ledHeight * 0.35f, led);
+                continue;
+            }
+
+            var color = GetNoteColor(state.IsRightHand);
+            float glow = (float)Math.Clamp(state.GlowAmount, 0, 1);
+
+            ledGlow.Color = color.WithAlpha((byte)(210 * glow));
+            float spread = ledHeight * 1.1f;
+            var glowRect = new SKRect(ledRect.Left - spread, ledRect.Top - spread, ledRect.Right + spread, ledRect.Bottom + spread);
+            canvas.DrawRoundRect(glowRect, ledHeight, ledHeight, ledGlow);
+
+            led.Color = Lighten(color, 0.35).WithAlpha((byte)(255 * glow));
+            canvas.DrawRoundRect(ledRect, ledHeight * 0.35f, ledHeight * 0.35f, led);
+
+            using var washShader = SKShader.CreateLinearGradient(
+                new SKPoint(cx, railTop),
+                new SKPoint(cx, railTop - washHeight),
+                new[] { color.WithAlpha((byte)(95 * glow)), color.WithAlpha(0) },
+                null,
+                SKShaderTileMode.Clamp);
+            using var washPaint = new SKPaint { BlendMode = SKBlendMode.Plus, Shader = washShader };
+            float halfWash = (float)(key.Width * 1.6);
+            canvas.DrawRect(new SKRect(cx - halfWash, railTop - washHeight, cx + halfWash, railTop), washPaint);
         }
     }
 

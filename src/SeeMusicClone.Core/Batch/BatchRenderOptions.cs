@@ -74,6 +74,15 @@ public sealed class BatchRenderOptions
     /// <summary>Draw the sheet-music panel (the measure being played) in the top-left corner of the video.</summary>
     public bool ShowSheetMusicInVideo { get; set; }
 
+    /// <summary>Shape of the particles thrown up from struck keys (while <see cref="ShowEffects"/> is on).</summary>
+    public ParticleStyle Particles { get; set; } = ParticleStyle.Sparks;
+
+    /// <summary>How many particles each struck key gives off.</summary>
+    public ParticleDensity ParticleAmount { get; set; } = ParticleDensity.Normal;
+
+    /// <summary>Simulated LED strip above the keys, lighting with each key played.</summary>
+    public bool ShowLedStrip { get; set; }
+
     /// <summary>
     /// Optional pictures behind the falling notes (cropped to fill, dimmed). Several share the song
     /// evenly, in order, with a cross-fade between them. Empty = dark gradient.

@@ -632,6 +632,57 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public IReadOnlyList<ParticleStyleOption> ParticleStyleOptions { get; } = new[]
+    {
+        new ParticleStyleOption("Sparks", ParticleStyle.Sparks),
+        new ParticleStyleOption("Streaks", ParticleStyle.Streaks),
+        new ParticleStyleOption("Rays", ParticleStyle.Rays),
+        new ParticleStyleOption("Embers", ParticleStyle.Embers)
+    };
+
+    private ParticleStyleOption? _selectedParticleStyle;
+    /// <summary>How the particles thrown up from struck keys look (while effects are on).</summary>
+    public ParticleStyleOption SelectedParticleStyle
+    {
+        get => _selectedParticleStyle ??= ParticleStyleOptions[0];
+        set
+        {
+            if (SetField(ref _selectedParticleStyle, value ?? ParticleStyleOptions[0]))
+                SaveUserSettings();
+        }
+    }
+
+    public IReadOnlyList<ParticleAmountOption> ParticleAmountOptions { get; } = new[]
+    {
+        new ParticleAmountOption("Light", ParticleDensity.Light),
+        new ParticleAmountOption("Normal", ParticleDensity.Normal),
+        new ParticleAmountOption("Dense", ParticleDensity.Dense)
+    };
+
+    private ParticleAmountOption? _selectedParticleAmount;
+    /// <summary>How many particles each struck key gives off.</summary>
+    public ParticleAmountOption SelectedParticleAmount
+    {
+        get => _selectedParticleAmount ??= ParticleAmountOptions[1];
+        set
+        {
+            if (SetField(ref _selectedParticleAmount, value ?? ParticleAmountOptions[1]))
+                SaveUserSettings();
+        }
+    }
+
+    private bool _showLedStrip;
+    /// <summary>Simulated LED strip above the keys: each LED lights in the hand colour of the key played.</summary>
+    public bool ShowLedStrip
+    {
+        get => _showLedStrip;
+        set
+        {
+            if (SetField(ref _showLedStrip, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _showFingerNumbers;
     /// <summary>Suggested finger numbers (1 = thumb ... 5 = little finger) on each falling note, live and in exports.</summary>
     public bool ShowFingerNumbers
@@ -1800,7 +1851,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 (RightHandColor.R, RightHandColor.G, RightHandColor.B),
                 SelectedNoteLabelStyle.Style,
                 ShowFingerNumbers,
-                ShowSheetMusicInVideo));
+                ShowSheetMusicInVideo,
+                SelectedParticleStyle.Style,
+                SelectedParticleAmount.Amount,
+                ShowLedStrip));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -1969,6 +2023,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowDifficulty = ShowDifficulty,
             ShowEffects = ShowEffects,
             ShowSheetMusicInVideo = ShowSheetMusicInVideo,
+            Particles = SelectedParticleStyle.Style,
+            ParticleAmount = SelectedParticleAmount.Amount,
+            ShowLedStrip = ShowLedStrip,
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
@@ -2610,6 +2667,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowSheetMusic = ShowSheetMusic,
         ShowSheetMusicInVideo = ShowSheetMusicInVideo,
         ShowEffects = ShowEffects,
+        Particles = SelectedParticleStyle.Style.ToString(),
+        ParticleAmount = SelectedParticleAmount.Amount.ToString(),
+        ShowLedStrip = ShowLedStrip,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,
@@ -2630,6 +2690,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowSheetMusic = preset.ShowSheetMusic;
         ShowSheetMusicInVideo = preset.ShowSheetMusicInVideo;
         ShowEffects = preset.ShowEffects;
+        SelectedParticleStyle = ParticleStyleOptions.FirstOrDefault(o => o.Style.ToString() == preset.Particles) ?? ParticleStyleOptions[0];
+        SelectedParticleAmount = ParticleAmountOptions.FirstOrDefault(o => o.Amount.ToString() == preset.ParticleAmount) ?? ParticleAmountOptions[1];
+        ShowLedStrip = preset.ShowLedStrip;
         FitKeyboardToSong = preset.FitKeyboardToSong;
         ShowChordNames = preset.ShowChordNames;
         ShowDifficulty = preset.ShowDifficulty;
@@ -2701,6 +2764,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowSheetMusic = false;
         ShowSheetMusicInVideo = false;
         ShowEffects = true;
+        SelectedParticleStyle = ParticleStyleOptions[0];
+        SelectedParticleAmount = ParticleAmountOptions[1];
+        ShowLedStrip = false;
         FitKeyboardToSong = true;
         ShowChordNames = false;
         ShowDifficulty = true;
@@ -2779,6 +2845,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             if (settings?.ShowEffects is { } savedShowEffects)
                 ShowEffects = savedShowEffects;
+            if (ParticleStyleOptions.Any(o => o.Style.ToString() == settings?.ParticleStyle))
+                SelectedParticleStyle = ParticleStyleOptions.First(o => o.Style.ToString() == settings!.ParticleStyle);
+            if (ParticleAmountOptions.Any(o => o.Amount.ToString() == settings?.ParticleAmount))
+                SelectedParticleAmount = ParticleAmountOptions.First(o => o.Amount.ToString() == settings!.ParticleAmount);
+            if (settings?.ShowLedStrip is { } savedShowLedStrip)
+                ShowLedStrip = savedShowLedStrip;
             if (settings?.ShowFingerNumbers is { } savedShowFingerNumbers)
                 ShowFingerNumbers = savedShowFingerNumbers;
             if (settings?.ShowSheetMusic is { } savedShowSheetMusic)
@@ -2856,6 +2928,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowSheetMusic = ShowSheetMusic,
                 ShowSheetMusicInVideo = ShowSheetMusicInVideo,
                 ShowEffects = ShowEffects,
+                ParticleStyle = SelectedParticleStyle.Style.ToString(),
+                ParticleAmount = SelectedParticleAmount.Amount.ToString(),
+                ShowLedStrip = ShowLedStrip,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
                 ShowDifficulty = ShowDifficulty,
@@ -2964,6 +3039,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public bool? ShowSheetMusicInVideo { get; set; }
 
         public bool? ShowEffects { get; set; }
+
+        /// <summary>"Sparks", "Streaks", "Rays" or "Embers".</summary>
+        public string? ParticleStyle { get; set; }
+
+        /// <summary>"Light", "Normal" or "Dense".</summary>
+        public string? ParticleAmount { get; set; }
+
+        public bool? ShowLedStrip { get; set; }
 
         public bool? FitKeyboardToSong { get; set; }
 

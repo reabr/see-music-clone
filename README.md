@@ -177,9 +177,17 @@ Under `Export`:
   each falling note, live and in exports. Notes struck together get different fingers, the
   hand only moves as far as it needs to, and scales cross the thumb under or a finger over.
   The same suggestion is drawn in exported videos and batch renders.
-- `Effects` - shaded, glowing notes, a light burst where each note hits the keys, sparks
-  flying up, and a glowing line along the keyboard. The sparks are computed from the time
+- `Effects` - shaded, glowing notes, a light burst where each note hits the keys, particles
+  flying up, and a glowing line along the keyboard. The particles are computed from the time
   alone, so the live view matches the video and re-exports are identical.
+- `Particles` and `Amount` - the shape and number of particles each struck key gives off
+  (with `Effects` on): `Sparks` (small glowing dots that arc up and fall back, the default),
+  `Streaks` (fast thin trails of light), `Rays` (soft beams rising from the key) or `Embers`
+  (slow embers that drift, twinkle and last much longer); `Light`, `Normal` or `Dense` sets
+  how many. Harder-played notes throw brighter particles.
+- `LED strip` (off by default) - a simulated light strip just above the keys: each LED lights
+  in the hand colour of the key being played, with a glow and a soft wash of light rising
+  into the falling notes.
 - `Background` - pictures behind the falling notes, cropped to fill and dimmed so the notes
   stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the export
   shows them in file-name order, each for an equal part of the song, with a 1.5 s fade

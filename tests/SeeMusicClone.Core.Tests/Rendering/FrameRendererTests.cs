@@ -130,4 +130,80 @@ public sealed class FrameRendererTests
 
         Assert.Equal(width * height * 4, pixels.Length);
     }
+
+    [Fact]
+    public void RenderFrame_EachParticleStyle_DrawsItsOwnParticles()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 0.3, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 48, StartTimeSeconds = 0.0, DurationSeconds = 0.3, Hand = Hand.Left }
+        };
+
+        var frames = new Dictionary<string, byte[]>();
+        foreach (var style in new[] { ParticleStyle.Sparks, ParticleStyle.Streaks, ParticleStyle.Rays, ParticleStyle.Embers })
+        {
+            using var renderer = new FrameRenderer(640, 360) { ShowEffects = true, Particles = style };
+            var pixels = renderer.RenderFrame(notes, timeSeconds: 0.07);
+            Assert.Equal(640 * 360 * 4, pixels.Length);
+            frames[style.ToString()] = pixels;
+        }
+
+        // 0.07 s after the hit every style is visible, and no two styles paint the same particles.
+        var names = frames.Keys.ToArray();
+        for (int i = 0; i < names.Length; i++)
+        {
+            for (int j = i + 1; j < names.Length; j++)
+            {
+                Assert.False(frames[names[i]].AsSpan().SequenceEqual(frames[names[j]]),
+                    $"{names[i]} and {names[j]} should draw different particles");
+            }
+        }
+    }
+
+    [Fact]
+    public void RenderFrame_ParticleAmount_DenseDrawsMoreThanLight()
+    {
+        var notes = new[] { new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 0.3, Hand = Hand.Right } };
+
+        using var light = new FrameRenderer(640, 360) { ShowEffects = true, ParticleAmount = ParticleDensity.Light };
+        using var dense = new FrameRenderer(640, 360) { ShowEffects = true, ParticleAmount = ParticleDensity.Dense };
+        // Count pixels that differ from the same frame with effects off: more particles, more changed pixels.
+        using var none = new FrameRenderer(640, 360) { ShowEffects = false };
+
+        var plain = none.RenderFrame(notes, timeSeconds: 0.07);
+        var lightFrame = light.RenderFrame(notes, timeSeconds: 0.07);
+        var denseFrame = dense.RenderFrame(notes, timeSeconds: 0.07);
+
+        Assert.True(DifferingPixels(plain, lightFrame) > 0, "light particles should be drawn");
+        Assert.True(DifferingPixels(plain, denseFrame) >= DifferingPixels(plain, lightFrame),
+            "dense particles should cover at least as many pixels as light");
+        Assert.False(lightFrame.AsSpan().SequenceEqual(denseFrame), "light and dense should not look the same");
+    }
+
+    [Fact]
+    public void RenderFrame_WithLedStrip_LightsTheStripAboveTheKeys()
+    {
+        var notes = new[] { new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right } };
+
+        using var plain = new FrameRenderer(640, 360) { ShowEffects = false };
+        using var strip = new FrameRenderer(640, 360) { ShowEffects = false, ShowLedStrip = true };
+
+        var without = plain.RenderFrame(notes, timeSeconds: 0.4);
+        var with = strip.RenderFrame(notes, timeSeconds: 0.4);
+
+        Assert.Equal(without.Length, with.Length);
+        Assert.True(DifferingPixels(without, with) > 50, "the LED strip should repaint the area above the keyboard");
+    }
+
+    private static int DifferingPixels(byte[] a, byte[] b)
+    {
+        int count = 0;
+        for (int i = 0; i < a.Length; i += 4)
+        {
+            if (a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2])
+                count++;
+        }
+        return count;
+    }
 }

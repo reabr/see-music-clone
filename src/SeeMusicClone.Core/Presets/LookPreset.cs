@@ -31,6 +31,14 @@ public sealed class LookPreset
 
     public bool ShowEffects { get; set; } = true;
 
+    /// <summary>"Sparks", "Streaks", "Rays" or "Embers" (matches <see cref="ParticleStyle"/>).</summary>
+    public string Particles { get; set; } = nameof(ParticleStyle.Sparks);
+
+    /// <summary>"Light", "Normal" or "Dense" (matches <see cref="ParticleDensity"/>).</summary>
+    public string ParticleAmount { get; set; } = nameof(ParticleDensity.Normal);
+
+    public bool ShowLedStrip { get; set; }
+
     public bool FitKeyboardToSong { get; set; } = true;
 
     public bool ShowChordNames { get; set; }
@@ -52,6 +60,9 @@ public sealed class LookPreset
         ShowSheetMusic = ShowSheetMusic,
         ShowSheetMusicInVideo = ShowSheetMusicInVideo,
         ShowEffects = ShowEffects,
+        Particles = Particles,
+        ParticleAmount = ParticleAmount,
+        ShowLedStrip = ShowLedStrip,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,

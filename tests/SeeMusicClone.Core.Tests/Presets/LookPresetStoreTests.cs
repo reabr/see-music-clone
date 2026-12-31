@@ -33,6 +33,9 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.Equal(LookPreset.DefaultLeftHandColorHex, preset.LeftHandColor);
         Assert.Equal(LookPreset.DefaultRightHandColorHex, preset.RightHandColor);
         Assert.True(preset.ShowEffects);
+        Assert.Equal("Sparks", preset.Particles);
+        Assert.Equal("Normal", preset.ParticleAmount);
+        Assert.False(preset.ShowLedStrip);
         Assert.True(preset.FitKeyboardToSong);
         Assert.True(preset.ShowDifficulty);
         Assert.False(preset.ShowFingerNumbers);
@@ -123,6 +126,9 @@ public sealed class LookPresetStoreTests : IDisposable
             ShowSheetMusic = true,
             ShowSheetMusicInVideo = true,
             ShowEffects = false,
+            Particles = "Rays",
+            ParticleAmount = "Dense",
+            ShowLedStrip = true,
             FitKeyboardToSong = false,
             ShowChordNames = true,
             ShowDifficulty = false,
@@ -142,6 +148,9 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.Equal(preset.ShowSheetMusic, back.ShowSheetMusic);
         Assert.Equal(preset.ShowSheetMusicInVideo, back.ShowSheetMusicInVideo);
         Assert.Equal(preset.ShowEffects, back.ShowEffects);
+        Assert.Equal(preset.Particles, back.Particles);
+        Assert.Equal(preset.ParticleAmount, back.ParticleAmount);
+        Assert.Equal(preset.ShowLedStrip, back.ShowLedStrip);
         Assert.Equal(preset.FitKeyboardToSong, back.FitKeyboardToSong);
         Assert.Equal(preset.ShowChordNames, back.ShowChordNames);
         Assert.Equal(preset.ShowDifficulty, back.ShowDifficulty);

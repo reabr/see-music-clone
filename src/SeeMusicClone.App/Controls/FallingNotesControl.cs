@@ -71,6 +71,18 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(ShowEffects), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty ParticlesProperty = DependencyProperty.Register(
+        nameof(Particles), typeof(ParticleStyle), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(ParticleStyle.Sparks, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ParticleAmountProperty = DependencyProperty.Register(
+        nameof(ParticleAmount), typeof(ParticleDensity), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(ParticleDensity.Normal, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShowLedStripProperty = DependencyProperty.Register(
+        nameof(ShowLedStrip), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty ShowFingerNumbersProperty = DependencyProperty.Register(
         nameof(ShowFingerNumbers), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -88,6 +100,27 @@ public sealed class FallingNotesControl : FrameworkElement
     {
         get => (bool)GetValue(ShowEffectsProperty);
         set => SetValue(ShowEffectsProperty, value);
+    }
+
+    /// <summary>Shape of the particles thrown up from struck keys (while <see cref="ShowEffects"/> is on).</summary>
+    public ParticleStyle Particles
+    {
+        get => (ParticleStyle)GetValue(ParticlesProperty);
+        set => SetValue(ParticlesProperty, value);
+    }
+
+    /// <summary>How many particles each struck key gives off.</summary>
+    public ParticleDensity ParticleAmount
+    {
+        get => (ParticleDensity)GetValue(ParticleAmountProperty);
+        set => SetValue(ParticleAmountProperty, value);
+    }
+
+    /// <summary>Simulated LED strip along the keyboard edge: each LED lights in the hand colour of the key played.</summary>
+    public bool ShowLedStrip
+    {
+        get => (bool)GetValue(ShowLedStripProperty);
+        set => SetValue(ShowLedStripProperty, value);
     }
 
     /// <summary>Draw the suggested finger (1 = thumb ... 5 = little finger) on each falling note.</summary>
@@ -503,6 +536,9 @@ public sealed class FallingNotesControl : FrameworkElement
         if (ShowEffects)
             DrawHitEffects(dc, keys, keyByNote, width, height);
 
+        if (ShowLedStrip)
+            DrawLedStrip(dc, keys, keyByNote, width, height);
+
         DrawWatermark(dc, width);
     }
 
@@ -570,20 +606,54 @@ public sealed class FallingNotesControl : FrameworkElement
             dc.DrawEllipse(burst, null, new Point(key.X + key.Width / 2, height), radius, radius);
         }
 
-        foreach (var spark in HitEffects.GetSparks(Notes, CurrentTime))
+        foreach (var particle in HitEffects.GetParticles(Notes, CurrentTime, Particles, ParticleAmount))
         {
-            if (!keyByNote.TryGetValue(spark.NoteNumber, out var key))
+            if (!keyByNote.TryGetValue(particle.NoteNumber, out var key))
                 continue;
 
-            var color = spark.IsRightHand ? RightHandColor : LeftHandColor;
-            var core = LightenColor(color, 0.6);
-            byte alpha = (byte)(255 * Math.Clamp(spark.Alpha, 0, 1));
-            double x = key.X + key.Width / 2 + spark.OffsetX * whiteKeyWidth;
-            double y = height - spark.Rise * height;
-            double r = Math.Max(1.2, spark.Size * whiteKeyWidth);
+            var color = particle.IsRightHand ? RightHandColor : LeftHandColor;
+            var core = LightenColor(color, Particles == ParticleStyle.Embers ? 0.45 : 0.6);
+            byte alpha = (byte)(255 * Math.Clamp(particle.Alpha, 0, 1));
+            double x = key.X + key.Width / 2 + particle.OffsetX * whiteKeyWidth;
+            double headY = height - particle.Rise * height;
+            double r = Math.Max(1.2, particle.Size * whiteKeyWidth);
 
-            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(alpha / 3), color.R, color.G, color.B)), null, new Point(x, y), r * 2, r * 2);
-            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, core.R, core.G, core.B)), null, new Point(x, y), r * 0.7, r * 0.7);
+            if (particle.Length > 0 && Particles == ParticleStyle.Rays)
+            {
+                // A soft beam: bright at its foot (nearest the keyboard), fading to nothing at the head.
+                double tailY = headY + particle.Length * height;
+                if (tailY - headY < 1)
+                    continue;
+                var beam = new LinearGradientBrush(
+                    Color.FromArgb(0, color.R, color.G, color.B),
+                    Color.FromArgb(alpha, color.R, color.G, color.B),
+                    new Point(0, 0),
+                    new Point(0, 1));
+                dc.DrawRectangle(beam, null, new Rect(x - r, headY, r * 2, tailY - headY));
+            }
+            else if (particle.Length > 0)
+            {
+                // A thin trail (streak) with a rounded head at the top and a dimmer halo around it.
+                double tailY = headY + particle.Length * height;
+                var haloPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(alpha * 0.8), color.R, color.G, color.B)), r * 2.4)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round
+                };
+                dc.DrawLine(haloPen, new Point(x, headY), new Point(x, tailY));
+                var corePen = new Pen(new SolidColorBrush(Color.FromArgb(alpha, core.R, core.G, core.B)), Math.Max(1.2, r * 0.9))
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round
+                };
+                dc.DrawLine(corePen, new Point(x, headY), new Point(x, tailY));
+            }
+            else
+            {
+                // Sparks and embers are glowing dots; embers are a little softer and warmer.
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb((byte)(alpha / 3), color.R, color.G, color.B)), null, new Point(x, headY), r * 2, r * 2);
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, core.R, core.G, core.B)), null, new Point(x, headY), r * 0.7, r * 0.7);
+            }
         }
 
         // Glowing line where the notes meet the keys.
@@ -600,6 +670,60 @@ public sealed class FallingNotesControl : FrameworkElement
             }
         };
         dc.DrawRectangle(line, null, new Rect(0, height - 2, width, 2));
+    }
+
+    /// <summary>
+    /// Simulated LED strip along the keyboard edge (the bottom of this control): a dark rail with
+    /// one LED over each key. A key that is down lights its LED in the hand colour, with a glow
+    /// around it and a soft wash of light rising into the falling notes.
+    /// </summary>
+    private void DrawLedStrip(DrawingContext dc, List<KeyRect> keys, Dictionary<int, KeyRect> keyByNote, double width, double height)
+    {
+        double whiteKeyWidth = keys.Where(k => !k.IsBlack).Select(k => k.Width).DefaultIfEmpty(width / 52).Average();
+        double ledHeight = Math.Max(2, whiteKeyWidth * 0.2);
+        double railTop = height - ledHeight * 2.2;
+
+        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(210, 28, 27, 34)), null, new Rect(0, railTop, width, ledHeight));
+
+        var idleBrush = new SolidColorBrush(Color.FromArgb(170, 72, 70, 82));
+        var ledRects = new Dictionary<int, Rect>();
+        foreach (var key in keys)
+        {
+            double cx = key.X + key.Width / 2;
+            double ledWidth = Math.Max(ledHeight, key.Width * (key.IsBlack ? 0.85 : 0.6));
+            var ledRect = new Rect(cx - ledWidth / 2, railTop + ledHeight * 0.15, ledWidth, ledHeight * 0.7);
+            ledRects[key.NoteNumber] = ledRect;
+            dc.DrawRoundedRectangle(idleBrush, null, ledRect, ledHeight * 0.35, ledHeight * 0.35);
+        }
+
+        double washHeight = height * 0.22;
+        foreach (var (noteNumber, state) in ActiveNoteCalculator.GetActiveKeyStates(Notes, CurrentTime))
+        {
+            if (state.GlowAmount <= 0 || !keyByNote.TryGetValue(noteNumber, out var key) || !ledRects.TryGetValue(noteNumber, out var ledRect))
+                continue;
+
+            var color = state.IsRightHand ? RightHandColor : LeftHandColor;
+            double glow = Math.Clamp(state.GlowAmount, 0, 1);
+            double cx = key.X + key.Width / 2;
+
+            // Glow around the lit LED, then the LED itself in a lighter shade of the hand colour.
+            dc.DrawRoundedRectangle(
+                new SolidColorBrush(Color.FromArgb((byte)(150 * glow), color.R, color.G, color.B)),
+                null, Inflate(ledRect, ledHeight * 1.1), ledHeight, ledHeight);
+            var lit = LightenColor(color, 0.35);
+            dc.DrawRoundedRectangle(
+                new SolidColorBrush(Color.FromArgb((byte)(255 * glow), lit.R, lit.G, lit.B)),
+                null, ledRect, ledHeight * 0.35, ledHeight * 0.35);
+
+            // Soft wash of light rising above the lit LED.
+            double halfWash = key.Width * 1.6;
+            var wash = new LinearGradientBrush(
+                Color.FromArgb((byte)(95 * glow), color.R, color.G, color.B),
+                Color.FromArgb(0, color.R, color.G, color.B),
+                new Point(0, 1),
+                new Point(0, 0));
+            dc.DrawRectangle(wash, null, new Rect(cx - halfWash, railTop - washHeight, halfWash * 2, washHeight));
+        }
     }
 
     private void DrawWatermark(DrawingContext dc, double width)

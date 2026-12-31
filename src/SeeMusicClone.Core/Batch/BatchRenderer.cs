@@ -351,6 +351,9 @@ public sealed class BatchRenderer
                 : (PianoLayoutHelper.LowestNote, PianoLayoutHelper.HighestNote),
             ShowEffects = options.ShowEffects,
             ShowSheetMusic = options.ShowSheetMusicInVideo,
+            Particles = options.Particles,
+            ParticleAmount = options.ParticleAmount,
+            ShowLedStrip = options.ShowLedStrip,
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),

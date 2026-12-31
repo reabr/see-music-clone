@@ -523,6 +523,26 @@
                                       IsChecked="{Binding ShowEffects}"
                                       Margin="0,4,20,4"
                                       ToolTip="Glowing notes, light bursts and sparks where notes hit the keys (live and in exports)"/>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Particles" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ParticleStyleOptions}"
+                                          SelectedItem="{Binding SelectedParticleStyle}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="110"
+                                          ToolTip="What the effects throw up from each struck key (with Effects on, live and in exports): Sparks arc up and fall back, Streaks are fast light trails, Rays are soft beams from the key, Embers drift and twinkle"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Amount" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding ParticleAmountOptions}"
+                                          SelectedItem="{Binding SelectedParticleAmount}"
+                                          DisplayMemberPath="DisplayName"
+                                          Width="100"
+                                          ToolTip="How many particles each struck key gives off"/>
+                            </StackPanel>
+                            <CheckBox Content="LED strip"
+                                      IsChecked="{Binding ShowLedStrip}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Simulated LED strip just above the keys: each LED lights in the hand colour of the key played, with a glow and a wash of light rising into the falling notes (live and in exports)"/>
                             <CheckBox Content="Fit keys to song"
                                       IsChecked="{Binding FitKeyboardToSong}"
                                       Margin="0,4,20,4"
@@ -937,6 +957,9 @@
                                           RightHandColor="{Binding RightHandColor}"
                                           NoteJudgements="{Binding NoteJudgements}"
                                           ShowEffects="{Binding ShowEffects}"
+                                          Particles="{Binding SelectedParticleStyle.Style}"
+                                          ParticleAmount="{Binding SelectedParticleAmount.Amount}"
+                                          ShowLedStrip="{Binding ShowLedStrip}"
                                           ShowFingerNumbers="{Binding ShowFingerNumbers}"
                                           GridSeconds="{Binding SelectedQuantizeGrid.Seconds}"
                                           BackgroundImagePath="{Binding BackgroundImagePath}"

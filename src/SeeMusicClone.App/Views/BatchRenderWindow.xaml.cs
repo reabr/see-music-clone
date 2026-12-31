@@ -117,6 +117,9 @@ public partial class BatchRenderWindow : Window
             // Same look as the main window's exports: hand colours, effects, background, watermark.
             ShowEffects = _look?.ShowEffects ?? true,
             ShowSheetMusicInVideo = _look?.ShowSheetMusicInVideo ?? false,
+            Particles = _look?.Particles ?? SeeMusicClone.Core.Rendering.ParticleStyle.Sparks,
+            ParticleAmount = _look?.ParticleAmount ?? SeeMusicClone.Core.Rendering.ParticleDensity.Normal,
+            ShowLedStrip = _look?.ShowLedStrip ?? false,
             ShowFingerNumbers = _look?.ShowFingerNumbers ?? false,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
             ShowChordNames = _look?.ShowChordNames ?? false,
@@ -203,4 +206,7 @@ public sealed record BatchLook(
     (byte R, byte G, byte B) RightHandColor,
     SeeMusicClone.Core.Models.NoteLabelStyle NoteLabelStyle = SeeMusicClone.Core.Models.NoteLabelStyle.Letter,
     bool ShowFingerNumbers = false,
-    bool ShowSheetMusicInVideo = false);
+    bool ShowSheetMusicInVideo = false,
+    SeeMusicClone.Core.Rendering.ParticleStyle Particles = SeeMusicClone.Core.Rendering.ParticleStyle.Sparks,
+    SeeMusicClone.Core.Rendering.ParticleDensity ParticleAmount = SeeMusicClone.Core.Rendering.ParticleDensity.Normal,
+    bool ShowLedStrip = false);
