@@ -211,4 +211,31 @@ public sealed class MusicXmlWriterTests
             Assert.Equal(original.IsRightHand, loaded.IsRightHand);
         }
     }
+
+    [Fact]
+    public void Write_RepeatedAccidentalInAMeasure_IsWrittenOnlyOnce()
+    {
+        // D major scale, then in bar 2: G sharp twice, G natural, G sharp again.
+        var song = Song(
+            Note(62, 0.0, 0.25, Hand.Right), Note(64, 0.25, 0.25, Hand.Right), Note(66, 0.5, 0.25, Hand.Right),
+            Note(67, 0.75, 0.25, Hand.Right), Note(69, 1.0, 0.25, Hand.Right), Note(71, 1.25, 0.25, Hand.Right),
+            Note(73, 1.5, 0.25, Hand.Right), Note(74, 1.75, 0.25, Hand.Right),
+            Note(68, 2.0, 0.25, Hand.Right), Note(68, 2.5, 0.25, Hand.Right),
+            Note(67, 3.0, 0.25, Hand.Right), Note(68, 3.5, 0.25, Hand.Right));
+
+        var doc = Parse(MusicXmlWriter.Write(song));
+
+        Assert.Equal("2", doc.Descendants("key").Elements("fifths").Single().Value);
+        var gHeads = doc.Descendants("note")
+            .Where(n => n.Element("pitch")!.Element("step")!.Value == "G" && n.Element("pitch")!.Element("octave")!.Value == "4")
+            .Select(n => (Alter: n.Element("pitch")!.Element("alter")?.Value, Accidental: n.Element("accidental")?.Value))
+            .ToList();
+        // the G4 of the scale, then bar 2: G#4, G#4, G4, G#4
+        Assert.Equal(
+            new (string?, string?)[]
+            {
+                (null, null), ("1", "sharp"), ("1", null), (null, "natural"), ("1", "sharp")
+            },
+            gHeads);
+    }
 }

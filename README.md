@@ -291,6 +291,8 @@ minor; minor keys use their relative major's signature) and printed after each c
 keys show sharps (F# C# G# ...) and spell the black keys with sharps, flat keys show flats
 (Bb Eb Ab ...) and spell them with flats. A note whose accidental is already in the key
 signature gets no sign beside it; a note outside the key gets its own sharp, flat or natural.
+An accidental then holds for the rest of the measure on that letter and octave of that staff,
+so a repeated F sharp is signed once, and a plain F later in the bar shows a natural.
 
 The same panel is drawn into exported videos when `Score in video` is ticked in the Look tab
 (off by default): the measure being played and its key signature, in the top-left corner.

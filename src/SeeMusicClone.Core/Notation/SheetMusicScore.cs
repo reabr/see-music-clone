@@ -28,7 +28,10 @@ public sealed class SheetNoteHead
 
     public bool IsFlat => Alter < 0;
 
-    /// <summary>Sign to print beside the head: none when the key signature already covers the note.</summary>
+    /// <summary>
+    /// Sign to print beside the head: none when the key signature, or an earlier accidental for the
+    /// same letter and octave in the same measure on the same staff, already covers the note.
+    /// </summary>
     public NoteAccidental Accidental { get; init; }
 
     /// <summary>Diatonic steps above the staff's bottom line: 0 and 8 are the outer lines, -2 and 10 the first ledger lines.</summary>
@@ -169,6 +172,8 @@ public sealed class SheetMusicScore
             foreach (var staff in new[] { SheetStaff.Treble, SheetStaff.Bass })
             {
                 bool rightHand = staff == SheetStaff.Treble;
+                // Accidentals last to the end of the measure for the same letter and octave on this staff.
+                var activeAlters = new Dictionary<(int Step, int Octave), int>();
                 var onsets = events
                     .Where(e => e.Note.IsRightHand == rightHand)
                     .Where(e => e.Start >= start && e.Start < end)
@@ -186,7 +191,7 @@ public sealed class SheetMusicScore
                         StartDivision = group.Key - start,
                         LengthDivisions = length,
                         StartSeconds = measure * MeasureSeconds + (group.Key - start) * DivisionSeconds,
-                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff, key)).ToList(),
+                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff, key, activeAlters)).ToList(),
                         BaseDivisions = baseDivisions,
                         IsDotted = dotted
                     });
@@ -245,9 +250,13 @@ public sealed class SheetMusicScore
     private static int StaffPositionOf(int diatonicNumber, SheetStaff staff) =>
         diatonicNumber - (staff == SheetStaff.Treble ? TrebleBottomLine : BassBottomLine);
 
-    private static SheetNoteHead CreateHead(PianoNote note, SheetStaff staff, KeySignature key)
+    private static SheetNoteHead CreateHead(
+        PianoNote note, SheetStaff staff, KeySignature key, Dictionary<(int Step, int Octave), int> activeAlters)
     {
         var spelling = key.Spell(note.NoteNumber);
+        var pitch = (spelling.Step, spelling.Octave);
+        int activeAlter = activeAlters.TryGetValue(pitch, out int altered) ? altered : key.AlterOf(spelling.Step);
+        activeAlters[pitch] = spelling.Alter;
         return new SheetNoteHead
         {
             Note = note,
@@ -255,7 +264,7 @@ public sealed class SheetMusicScore
             Step = spelling.Step,
             Octave = spelling.Octave,
             Alter = spelling.Alter,
-            Accidental = key.AccidentalFor(spelling),
+            Accidental = key.AccidentalFor(spelling, activeAlter),
             StaffPosition = StaffPositionOf(spelling.DiatonicNumber, staff)
         };
     }

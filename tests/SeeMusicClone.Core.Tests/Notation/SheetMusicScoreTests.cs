@@ -462,4 +462,43 @@ public class SheetMusicScoreTests
         Assert.Single(score.Measures);
         Assert.Equal(new[] { 1 }, score.MeasuresFrom(0, 3).Select(m => m.Number));
     }
+
+    [Fact]
+    public void Build_Accidental_HoldsForTheRestOfTheMeasureOnThatPitch()
+    {
+        var score = SheetMusicScore.Build(
+            new[]
+            {
+                Note(61, 0.25, 0.25, Hand.Right), // C#4: sharp
+                Note(61, 0.5, 0.25, Hand.Right),  // C#4 again: the sharp still holds
+                Note(60, 0.75, 0.25, Hand.Right), // C4: a natural cancels it
+                Note(61, 1.0, 0.25, Hand.Right),  // C#4: sharp again
+                Note(61, 2.0, 0.25, Hand.Right)   // next measure: the sharp is printed again
+            },
+            key: KeySignature.CMajor);
+
+        var heads = score.Measures.SelectMany(m => m.Chords).SelectMany(c => c.Heads).ToList();
+        Assert.Equal(
+            new[] { NoteAccidental.Sharp, NoteAccidental.None, NoteAccidental.Natural, NoteAccidental.Sharp, NoteAccidental.Sharp },
+            heads.Select(h => h.Accidental));
+    }
+
+    [Fact]
+    public void Build_Accidental_IsNotSharedAcrossStavesOrOctaves()
+    {
+        var score = SheetMusicScore.Build(
+            new[]
+            {
+                Note(61, 0.25, 0.25, Hand.Right), // C#4 treble
+                Note(60, 0.5, 0.25, Hand.Right),  // C4 treble: natural
+                Note(72, 0.75, 0.25, Hand.Right), // C5 treble, another octave: plain C
+                Note(48, 1.0, 0.25, Hand.Left)    // C3 bass, another staff: plain C
+            },
+            key: KeySignature.CMajor);
+
+        var heads = score.Measures.SelectMany(m => m.Chords).SelectMany(c => c.Heads).ToList();
+        Assert.Equal(
+            new[] { NoteAccidental.Sharp, NoteAccidental.Natural, NoteAccidental.None, NoteAccidental.None },
+            heads.Select(h => h.Accidental));
+    }
 }

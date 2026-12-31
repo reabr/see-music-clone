@@ -97,9 +97,16 @@ public sealed class KeySignature
     }
 
     /// <summary>The sign to print beside a spelled note: none when the signature already covers it.</summary>
-    public NoteAccidental AccidentalFor(PitchSpelling spelling)
+    public NoteAccidental AccidentalFor(PitchSpelling spelling) => AccidentalFor(spelling, AlterOf(spelling.Step));
+
+    /// <summary>
+    /// The sign to print beside a spelled note when <paramref name="activeAlter"/> is the alteration
+    /// already in force for its pitch: the key signature's, or an earlier accidental for the same
+    /// letter and octave in the same measure on the same staff.
+    /// </summary>
+    public NoteAccidental AccidentalFor(PitchSpelling spelling, int activeAlter)
     {
-        if (spelling.Alter == AlterOf(spelling.Step))
+        if (spelling.Alter == activeAlter)
             return NoteAccidental.None;
 
         return spelling.Alter switch
