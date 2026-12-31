@@ -83,6 +83,14 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(ShowLedStrip), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty NoteShapeProperty = DependencyProperty.Register(
+        nameof(NoteShape), typeof(NoteBodyShape), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(NoteBodyShape.Bar, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty PerspectiveProperty = DependencyProperty.Register(
+        nameof(Perspective), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty ShowFingerNumbersProperty = DependencyProperty.Register(
         nameof(ShowFingerNumbers), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -121,6 +129,20 @@ public sealed class FallingNotesControl : FrameworkElement
     {
         get => (bool)GetValue(ShowLedStripProperty);
         set => SetValue(ShowLedStripProperty, value);
+    }
+
+    /// <summary>Shape of the falling notes: the classic bar, a faceted crystal or a 3D block.</summary>
+    public NoteBodyShape NoteShape
+    {
+        get => (NoteBodyShape)GetValue(NoteShapeProperty);
+        set => SetValue(NoteShapeProperty, value);
+    }
+
+    /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
+    public bool Perspective
+    {
+        get => (bool)GetValue(PerspectiveProperty);
+        set => SetValue(PerspectiveProperty, value);
     }
 
     /// <summary>Draw the suggested finger (1 = thumb ... 5 = little finger) on each falling note.</summary>
@@ -496,35 +518,42 @@ public sealed class FallingNotesControl : FrameworkElement
 
             var noteRect = new Rect(key.X + 1, noteY, Math.Max(1, key.Width - 2), noteHeight);
 
-            var gradientBrush = new LinearGradientBrush
+            if (NoteShape == NoteBodyShape.Bar && !Perspective)
             {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(0, 1),
-                GradientStops =
-        {
-            new GradientStop(LightenColor(baseColor, 0.35), 0.0),
-            new GradientStop(baseColor, 0.5),
-            new GradientStop(DarkenColor(baseColor, 0.25), 1.0)
-        }
-            };
+                var gradientBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0),
+                    EndPoint = new Point(0, 1),
+                    GradientStops =
+                    {
+                        new GradientStop(LightenColor(baseColor, 0.35), 0.0),
+                        new GradientStop(baseColor, 0.5),
+                        new GradientStop(DarkenColor(baseColor, 0.25), 1.0)
+                    }
+                };
 
-            if (ShowEffects)
-            {
-                // Soft halo like the exported video.
+                if (ShowEffects)
+                {
+                    // Soft halo like the exported video.
+                    dc.DrawRoundedRectangle(
+                        new SolidColorBrush(Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B)),
+                        null,
+                        Inflate(noteRect, 4),
+                        7, 7);
+                }
+
                 dc.DrawRoundedRectangle(
-                    new SolidColorBrush(Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B)),
+                    new SolidColorBrush(Color.FromArgb(60, baseColor.R, baseColor.G, baseColor.B)),
                     null,
-                    Inflate(noteRect, 4),
-                    7, 7);
+                    Inflate(noteRect, 1),
+                    5, 5);
+
+                dc.DrawRoundedRectangle(gradientBrush, null, noteRect, 3, 3);
             }
-
-            dc.DrawRoundedRectangle(
-                new SolidColorBrush(Color.FromArgb(60, baseColor.R, baseColor.G, baseColor.B)),
-                null,
-                Inflate(noteRect, 1),
-                5, 5);
-
-            dc.DrawRoundedRectangle(gradientBrush, null, noteRect, 3, 3);
+            else
+            {
+                DrawStyledNote(dc, noteRect, baseColor, width, height);
+            }
 
             if (IsEditable && ReferenceEquals(note, _selectedNote))
                 dc.DrawRoundedRectangle(null, SelectionPen, Inflate(noteRect, 2), 4, 4);
@@ -724,6 +753,129 @@ public sealed class FallingNotesControl : FrameworkElement
                 new Point(0, 0));
             dc.DrawRectangle(wash, null, new Rect(cx - halfWash, railTop - washHeight, halfWash * 2, washHeight));
         }
+    }
+
+    /// <summary>
+    /// A note in a crystal, block or perspective look (matching the exported video): the flat
+    /// rectangle becomes a perspective quad when <see cref="Perspective"/> is on, and every shape is
+    /// built from fractions of that quad.
+    /// </summary>
+    private void DrawStyledNote(DrawingContext dc, Rect noteRect, Color baseColor, double viewWidth, double viewHeight)
+    {
+        double centerX = viewWidth / 2;
+        var quad = Perspective
+            ? PerspectiveView.MapRect(noteRect.Left, noteRect.Top, noteRect.Right, noteRect.Bottom, centerX, viewHeight)
+            : PerspectiveQuad.FromRect(noteRect.Left, noteRect.Top, noteRect.Right, noteRect.Bottom);
+
+        var body = NoteShape == NoteBodyShape.Crystal
+            ? PolygonFromFractions(quad, NoteShapeGeometry.CrystalOutline)
+            : PolygonFromQuad(quad);
+
+        if (ShowEffects)
+        {
+            // Soft halo around the note's own outline.
+            var haloBrush = new SolidColorBrush(Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B));
+            var haloPen = new Pen(haloBrush, 8) { LineJoin = PenLineJoin.Round };
+            dc.DrawGeometry(haloBrush, haloPen, body);
+        }
+
+        if (NoteShape == NoteBodyShape.Block)
+        {
+            // Lit top face first, then the body covers its lower edge.
+            double depth = noteRect.Width * NoteShapeGeometry.BlockTopDepth;
+            double backY = noteRect.Top - depth;
+            double backLeftX = noteRect.Left + noteRect.Width * NoteShapeGeometry.BlockTopInset;
+            double backRightX = noteRect.Right - noteRect.Width * NoteShapeGeometry.BlockTopInset;
+            var backLeft = Perspective ? PerspectiveView.MapPoint(backLeftX, backY, centerX, viewHeight) : new PerspectivePoint(backLeftX, backY);
+            var backRight = Perspective ? PerspectiveView.MapPoint(backRightX, backY, centerX, viewHeight) : new PerspectivePoint(backRightX, backY);
+
+            var topFace = new StreamGeometry();
+            using (var ctx = topFace.Open())
+            {
+                ctx.BeginFigure(new Point(quad.TopLeft.X, quad.TopLeft.Y), isFilled: true, isClosed: true);
+                ctx.PolyLineTo(new[]
+                {
+                    new Point(quad.TopRight.X, quad.TopRight.Y),
+                    new Point(backRight.X, backRight.Y),
+                    new Point(backLeft.X, backLeft.Y)
+                }, isStroked: false, isSmoothJoin: false);
+            }
+            topFace.Freeze();
+            dc.DrawGeometry(new SolidColorBrush(LightenColor(baseColor, 0.5)), null, topFace);
+        }
+
+        if (NoteShape == NoteBodyShape.Crystal)
+        {
+            DrawCrystalNote(dc, quad, baseColor);
+            return;
+        }
+
+        if (!ShowEffects)
+        {
+            dc.DrawGeometry(new SolidColorBrush(baseColor), null, body);
+            return;
+        }
+
+        var gradientBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+            GradientStops =
+            {
+                new GradientStop(LightenColor(baseColor, 0.35), 0.0),
+                new GradientStop(baseColor, 0.45),
+                new GradientStop(DarkenColor(baseColor, 0.22), 1.0)
+            }
+        };
+        dc.DrawGeometry(gradientBrush, null, body);
+    }
+
+    /// <summary>A faceted gem: darker left facet, lighter right facet, centre panel and a bright ridge.</summary>
+    private static void DrawCrystalNote(DrawingContext dc, PerspectiveQuad quad, Color color)
+    {
+        dc.DrawGeometry(new SolidColorBrush(DarkenColor(color, 0.2)), null, PolygonFromFractions(quad, NoteShapeGeometry.CrystalLeftFacet));
+        dc.DrawGeometry(new SolidColorBrush(LightenColor(color, 0.14)), null, PolygonFromFractions(quad, NoteShapeGeometry.CrystalRightFacet));
+        dc.DrawGeometry(new SolidColorBrush(color), null, PolygonFromFractions(quad, NoteShapeGeometry.CrystalCenterFacet));
+
+        var ridgeTop = quad.PointAt(0.5, 0.04);
+        var ridgeBottom = quad.PointAt(0.5, 0.96);
+        var ridge = LightenColor(color, 0.7);
+        var ridgePen = new Pen(new SolidColorBrush(Color.FromArgb(200, ridge.R, ridge.G, ridge.B)), Math.Max(1, quad.TopWidth * 0.06))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
+        dc.DrawLine(ridgePen, new Point(ridgeTop.X, ridgeTop.Y), new Point(ridgeBottom.X, ridgeBottom.Y));
+    }
+
+    private static StreamGeometry PolygonFromQuad(PerspectiveQuad quad) =>
+        Polygon(
+            new Point(quad.TopLeft.X, quad.TopLeft.Y),
+            new Point(quad.TopRight.X, quad.TopRight.Y),
+            new Point(quad.BottomRight.X, quad.BottomRight.Y),
+            new Point(quad.BottomLeft.X, quad.BottomLeft.Y));
+
+    private static StreamGeometry PolygonFromFractions(PerspectiveQuad quad, IReadOnlyList<(double X, double Y)> fractions)
+    {
+        var points = new Point[fractions.Count];
+        for (int i = 0; i < fractions.Count; i++)
+        {
+            var p = quad.PointAt(fractions[i].X, fractions[i].Y);
+            points[i] = new Point(p.X, p.Y);
+        }
+        return Polygon(points);
+    }
+
+    private static StreamGeometry Polygon(params Point[] points)
+    {
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            ctx.BeginFigure(points[0], isFilled: true, isClosed: true);
+            ctx.PolyLineTo(points.Skip(1).ToArray(), isStroked: false, isSmoothJoin: false);
+        }
+        geometry.Freeze();
+        return geometry;
     }
 
     private void DrawWatermark(DrawingContext dc, double width)

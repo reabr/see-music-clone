@@ -683,6 +683,37 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public IReadOnlyList<NoteShapeOption> NoteShapeOptions { get; } = new[]
+    {
+        new NoteShapeOption("Bar (classic)", NoteBodyShape.Bar),
+        new NoteShapeOption("Crystal", NoteBodyShape.Crystal),
+        new NoteShapeOption("3D block", NoteBodyShape.Block)
+    };
+
+    private NoteShapeOption? _selectedNoteShape;
+    /// <summary>Shape of each falling note, live and in exports.</summary>
+    public NoteShapeOption SelectedNoteShape
+    {
+        get => _selectedNoteShape ??= NoteShapeOptions[0];
+        set
+        {
+            if (SetField(ref _selectedNoteShape, value ?? NoteShapeOptions[0]))
+                SaveUserSettings();
+        }
+    }
+
+    private bool _perspective;
+    /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
+    public bool Perspective
+    {
+        get => _perspective;
+        set
+        {
+            if (SetField(ref _perspective, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _showFingerNumbers;
     /// <summary>Suggested finger numbers (1 = thumb ... 5 = little finger) on each falling note, live and in exports.</summary>
     public bool ShowFingerNumbers
@@ -1854,7 +1885,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowSheetMusicInVideo,
                 SelectedParticleStyle.Style,
                 SelectedParticleAmount.Amount,
-                ShowLedStrip));
+                ShowLedStrip,
+                SelectedNoteShape.Shape,
+                Perspective));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -2026,6 +2059,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Particles = SelectedParticleStyle.Style,
             ParticleAmount = SelectedParticleAmount.Amount,
             ShowLedStrip = ShowLedStrip,
+            NoteShape = SelectedNoteShape.Shape,
+            Perspective = Perspective,
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
@@ -2670,6 +2705,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Particles = SelectedParticleStyle.Style.ToString(),
         ParticleAmount = SelectedParticleAmount.Amount.ToString(),
         ShowLedStrip = ShowLedStrip,
+        NoteShape = SelectedNoteShape.Shape.ToString(),
+        Perspective = Perspective,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,
@@ -2693,6 +2730,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SelectedParticleStyle = ParticleStyleOptions.FirstOrDefault(o => o.Style.ToString() == preset.Particles) ?? ParticleStyleOptions[0];
         SelectedParticleAmount = ParticleAmountOptions.FirstOrDefault(o => o.Amount.ToString() == preset.ParticleAmount) ?? ParticleAmountOptions[1];
         ShowLedStrip = preset.ShowLedStrip;
+        SelectedNoteShape = NoteShapeOptions.FirstOrDefault(o => o.Shape.ToString() == preset.NoteShape) ?? NoteShapeOptions[0];
+        Perspective = preset.Perspective;
         FitKeyboardToSong = preset.FitKeyboardToSong;
         ShowChordNames = preset.ShowChordNames;
         ShowDifficulty = preset.ShowDifficulty;
@@ -2767,6 +2806,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SelectedParticleStyle = ParticleStyleOptions[0];
         SelectedParticleAmount = ParticleAmountOptions[1];
         ShowLedStrip = false;
+        SelectedNoteShape = NoteShapeOptions[0];
+        Perspective = false;
         FitKeyboardToSong = true;
         ShowChordNames = false;
         ShowDifficulty = true;
@@ -2851,6 +2892,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SelectedParticleAmount = ParticleAmountOptions.First(o => o.Amount.ToString() == settings!.ParticleAmount);
             if (settings?.ShowLedStrip is { } savedShowLedStrip)
                 ShowLedStrip = savedShowLedStrip;
+            if (NoteShapeOptions.Any(o => o.Shape.ToString() == settings?.NoteShape))
+                SelectedNoteShape = NoteShapeOptions.First(o => o.Shape.ToString() == settings!.NoteShape);
+            if (settings?.Perspective is { } savedPerspective)
+                Perspective = savedPerspective;
             if (settings?.ShowFingerNumbers is { } savedShowFingerNumbers)
                 ShowFingerNumbers = savedShowFingerNumbers;
             if (settings?.ShowSheetMusic is { } savedShowSheetMusic)
@@ -2931,6 +2976,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ParticleStyle = SelectedParticleStyle.Style.ToString(),
                 ParticleAmount = SelectedParticleAmount.Amount.ToString(),
                 ShowLedStrip = ShowLedStrip,
+                NoteShape = SelectedNoteShape.Shape.ToString(),
+                Perspective = Perspective,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
                 ShowDifficulty = ShowDifficulty,
@@ -3047,6 +3094,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? ParticleAmount { get; set; }
 
         public bool? ShowLedStrip { get; set; }
+
+        /// <summary>"Bar", "Crystal" or "Block".</summary>
+        public string? NoteShape { get; set; }
+
+        public bool? Perspective { get; set; }
 
         public bool? FitKeyboardToSong { get; set; }
 

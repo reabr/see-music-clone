@@ -83,6 +83,12 @@ public sealed class BatchRenderOptions
     /// <summary>Simulated LED strip above the keys, lighting with each key played.</summary>
     public bool ShowLedStrip { get; set; }
 
+    /// <summary>Shape of the falling notes: the classic bar, a faceted crystal or a 3D block.</summary>
+    public NoteBodyShape NoteShape { get; set; } = NoteBodyShape.Bar;
+
+    /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
+    public bool Perspective { get; set; }
+
     /// <summary>
     /// Optional pictures behind the falling notes (cropped to fill, dimmed). Several share the song
     /// evenly, in order, with a cross-fade between them. Empty = dark gradient.

@@ -188,6 +188,13 @@ Under `Export`:
 - `LED strip` (off by default) - a simulated light strip just above the keys: each LED lights
   in the hand colour of the key being played, with a glow and a soft wash of light rising
   into the falling notes.
+- `Note shape` - how each falling note is drawn, live and in exports: `Bar (classic)` is the
+  glossy rounded bar, `Crystal` a faceted gem (darker left facet, lighter right facet, glossy
+  centre and a bright ridge), `3D block` the bar with a lit top face that gives it depth.
+- `3D perspective` (off by default) - a depth view: the notes fall down lanes that narrow
+  towards a vanishing point above the keyboard (the keyboard edge keeps its full width), so
+  notes high in the frame are slimmer and lean towards the centre. Works with every note shape.
+  In the live view the note editor still uses the flat note positions for clicking and dragging.
 - `Background` - pictures behind the falling notes, cropped to fill and dimmed so the notes
   stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the export
   shows them in file-name order, each for an equal part of the song, with a 1.5 s fade
@@ -208,7 +215,8 @@ Under `Export`:
   at the top of portrait (Shorts) frames; the difficulty badge moves below it.
 - `Preset` / `Preset name` / `Save preset` / `Delete` / `Reset look` - save the current look
   under a name and bring it back later. A preset holds the hand colours, key labels, finger
-  numbers, sheet-music toggles, effects, fit keys to song, chord names, difficulty, the
+  numbers, sheet-music toggles, effects, particle style and amount, LED strip, note shape,
+  3D perspective, fit keys to song, chord names, difficulty, the
   background pictures and the watermark; export-only settings (title card, size, FPS,
   encoder) are not part of it. Pick a preset in the list to apply it straight away; saving
   under an existing name replaces that preset. Presets are kept in

@@ -206,4 +206,82 @@ public sealed class FrameRendererTests
         }
         return count;
     }
+
+    [Fact]
+    public void RenderFrame_CrystalAndBlockNotes_DifferFromTheClassicBar()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 0.6, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 48, StartTimeSeconds = 0.2, DurationSeconds = 0.6, Hand = Hand.Left }
+        };
+
+        var frames = new Dictionary<NoteBodyShape, byte[]>();
+        foreach (var shape in new[] { NoteBodyShape.Bar, NoteBodyShape.Crystal, NoteBodyShape.Block })
+        {
+            using var renderer = new FrameRenderer(640, 360) { ShowEffects = false, NoteShape = shape };
+            var pixels = renderer.RenderFrame(notes, timeSeconds: 0.5);
+            Assert.Equal(640 * 360 * 4, pixels.Length);
+            frames[shape] = pixels;
+        }
+
+        Assert.False(frames[NoteBodyShape.Bar].AsSpan().SequenceEqual(frames[NoteBodyShape.Crystal]), "crystal should differ from the bar");
+        Assert.False(frames[NoteBodyShape.Bar].AsSpan().SequenceEqual(frames[NoteBodyShape.Block]), "block should differ from the bar");
+        Assert.False(frames[NoteBodyShape.Crystal].AsSpan().SequenceEqual(frames[NoteBodyShape.Block]), "crystal should differ from the block");
+    }
+
+    [Theory]
+    [InlineData(NoteBodyShape.Bar, true)]
+    [InlineData(NoteBodyShape.Crystal, true)]
+    [InlineData(NoteBodyShape.Block, true)]
+    [InlineData(NoteBodyShape.Crystal, false)]
+    [InlineData(NoteBodyShape.Block, false)]
+    public void RenderFrame_ShapeWithPerspective_ReturnsFullFrameOfPixels(NoteBodyShape shape, bool withEffects)
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 72, StartTimeSeconds = 0.0, DurationSeconds = 0.8, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 52, StartTimeSeconds = 0.1, DurationSeconds = 0.8, Hand = Hand.Left }
+        };
+        using var renderer = new FrameRenderer(640, 360) { ShowEffects = withEffects, NoteShape = shape, Perspective = true };
+
+        var pixels = renderer.RenderFrame(notes, timeSeconds: 0.6);
+
+        Assert.Equal(640 * 360 * 4, pixels.Length);
+    }
+
+    [Fact]
+    public void RenderFrame_Perspective_NarrowsTheNoteTowardsTheTopOfTheFrame()
+    {
+        // A note still far above the keyboard: its top half sits on a narrower lane in perspective.
+        var notes = new[] { new PianoNote { NoteNumber = 76, StartTimeSeconds = 1.0, DurationSeconds = 0.6, Hand = Hand.Right } };
+
+        using var flat = new FrameRenderer(640, 360) { ShowEffects = false };
+        using var deep = new FrameRenderer(640, 360) { ShowEffects = false, Perspective = true };
+
+        var flatFrame = flat.RenderFrame(notes, timeSeconds: 0.2);
+        var deepFrame = deep.RenderFrame(notes, timeSeconds: 0.2);
+
+        Assert.False(flatFrame.AsSpan().SequenceEqual(deepFrame));
+        // Near the top of the note the perspective copy is narrower than the flat one.
+        int flatTopRow = CountNoteColourPixels(flatFrame, 640, row: 105);
+        int deepTopRow = CountNoteColourPixels(deepFrame, 640, row: 105);
+        Assert.True(deepTopRow > 0, "the note should still be visible near its top");
+        Assert.True(deepTopRow < flatTopRow, $"perspective top row {deepTopRow} should be narrower than flat {flatTopRow}");
+        // At the keyboard edge the lane keeps its full width.
+        Assert.Equal(1.0, PerspectiveView.ScaleAt(360 - 360 * 0.18, 360 - 360 * 0.18), 9);
+    }
+
+    // Counts pixels of the right-hand colour (255,138,101) in a row of a BGRA frame.
+    private static int CountNoteColourPixels(byte[] frame, int width, int row)
+    {
+        int count = 0;
+        for (int x = 0; x < width; x++)
+        {
+            int i = (row * width + x) * 4;
+            if (frame[i] == 101 && frame[i + 1] == 138 && frame[i + 2] == 255 && frame[i + 3] == 255)
+                count++;
+        }
+        return count;
+    }
 }

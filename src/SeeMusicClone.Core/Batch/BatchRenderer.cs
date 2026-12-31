@@ -354,6 +354,8 @@ public sealed class BatchRenderer
             Particles = options.Particles,
             ParticleAmount = options.ParticleAmount,
             ShowLedStrip = options.ShowLedStrip,
+            NoteShape = options.NoteShape,
+            Perspective = options.Perspective,
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),

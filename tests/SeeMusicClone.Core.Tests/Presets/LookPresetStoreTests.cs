@@ -36,6 +36,8 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.Equal("Sparks", preset.Particles);
         Assert.Equal("Normal", preset.ParticleAmount);
         Assert.False(preset.ShowLedStrip);
+        Assert.Equal("Bar", preset.NoteShape);
+        Assert.False(preset.Perspective);
         Assert.True(preset.FitKeyboardToSong);
         Assert.True(preset.ShowDifficulty);
         Assert.False(preset.ShowFingerNumbers);
@@ -129,6 +131,8 @@ public sealed class LookPresetStoreTests : IDisposable
             Particles = "Rays",
             ParticleAmount = "Dense",
             ShowLedStrip = true,
+            NoteShape = "Crystal",
+            Perspective = true,
             FitKeyboardToSong = false,
             ShowChordNames = true,
             ShowDifficulty = false,
@@ -151,6 +155,8 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.Equal(preset.Particles, back.Particles);
         Assert.Equal(preset.ParticleAmount, back.ParticleAmount);
         Assert.Equal(preset.ShowLedStrip, back.ShowLedStrip);
+        Assert.Equal(preset.NoteShape, back.NoteShape);
+        Assert.Equal(preset.Perspective, back.Perspective);
         Assert.Equal(preset.FitKeyboardToSong, back.FitKeyboardToSong);
         Assert.Equal(preset.ShowChordNames, back.ShowChordNames);
         Assert.Equal(preset.ShowDifficulty, back.ShowDifficulty);

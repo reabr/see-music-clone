@@ -39,6 +39,12 @@ public sealed class LookPreset
 
     public bool ShowLedStrip { get; set; }
 
+    /// <summary>"Bar", "Crystal" or "Block" (matches <see cref="NoteBodyShape"/>).</summary>
+    public string NoteShape { get; set; } = nameof(NoteBodyShape.Bar);
+
+    /// <summary>3D depth: lanes narrow towards a vanishing point above the keyboard.</summary>
+    public bool Perspective { get; set; }
+
     public bool FitKeyboardToSong { get; set; } = true;
 
     public bool ShowChordNames { get; set; }
@@ -63,6 +69,8 @@ public sealed class LookPreset
         Particles = Particles,
         ParticleAmount = ParticleAmount,
         ShowLedStrip = ShowLedStrip,
+        NoteShape = NoteShape,
+        Perspective = Perspective,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,

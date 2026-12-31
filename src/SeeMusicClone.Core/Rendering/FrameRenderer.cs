@@ -56,6 +56,12 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Simulated LED strip just above the keys: each LED lights in the hand colour of the key played.</summary>
     public bool ShowLedStrip { get; set; }
 
+    /// <summary>Shape of the falling notes: the classic bar, a faceted crystal or a 3D block.</summary>
+    public NoteBodyShape NoteShape { get; set; } = NoteBodyShape.Bar;
+
+    /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
+    public bool Perspective { get; set; }
+
     /// <summary>Draw the live sheet-music panel (the measure being played) in the top-left corner.</summary>
     public bool ShowSheetMusic { get; set; }
 
@@ -252,7 +258,12 @@ public sealed class FrameRenderer : IDisposable
                     (float)(noteX + noteWidth - 1),
                     (float)Math.Min(fallAreaHeight, noteBottomY));
                 if (headRect.Height > 0)
-                    DrawNoteHead(canvas, paint, headRect, color);
+                {
+                    if (NoteShape == NoteBodyShape.Bar && !Perspective)
+                        DrawNoteHead(canvas, paint, headRect, color);
+                    else
+                        DrawStyledNote(canvas, paint, headRect, color, Width / 2f, (float)fallAreaHeight);
+                }
 
                 if (fingerPaint != null && FingerNumbers!.TryGetValue(note, out int finger))
                     DrawFingerNumber(canvas, headRect, finger, fingerPaint, fingerShadowPaint!);
@@ -373,6 +384,155 @@ public sealed class FrameRenderer : IDisposable
         paint.Color = SKColors.White;
         canvas.DrawRoundRect(rect, 4, 4, paint);
         paint.Shader = null;
+    }
+
+    /// <summary>
+    /// A note in the chosen shape (bar, crystal or 3D block), drawn in perspective when
+    /// <see cref="Perspective"/> is on: its flat rectangle becomes a quad that narrows towards the
+    /// top of the frame, and every shape is built from fractions of that quad.
+    /// </summary>
+    private void DrawStyledNote(SKCanvas canvas, SKPaint paint, SKRect rect, SKColor color, float centerX, float fallAreaHeight)
+    {
+        var quad = Perspective
+            ? PerspectiveView.MapRect(rect.Left, rect.Top, rect.Right, rect.Bottom, centerX, fallAreaHeight)
+            : PerspectiveQuad.FromRect(rect.Left, rect.Top, rect.Right, rect.Bottom);
+
+        using var bodyPath = NoteShape == NoteBodyShape.Crystal
+            ? PathFromFractions(quad, NoteShapeGeometry.CrystalOutline)
+            : PathFromQuad(quad);
+
+        if (ShowEffects)
+        {
+            // Soft halo behind the note, following its own outline.
+            using var glow = new SKPaint
+            {
+                IsAntialias = true,
+                Color = color.WithAlpha(90),
+                MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(2f, rect.Width * 0.18f))
+            };
+            canvas.DrawPath(bodyPath, glow);
+        }
+
+        if (NoteShape == NoteBodyShape.Block)
+            DrawBlockTopFace(canvas, paint, rect, quad, color, centerX, fallAreaHeight);
+
+        if (NoteShape == NoteBodyShape.Crystal)
+        {
+            DrawCrystal(canvas, paint, rect, quad, color);
+            return;
+        }
+
+        paint.Shader = null;
+        if (!ShowEffects)
+        {
+            paint.Color = color;
+            canvas.DrawPath(bodyPath, paint);
+            return;
+        }
+
+        // Bar and block body: light top edge to darker bottom, like a lit glossy block.
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(rect.Left, rect.Top),
+            new SKPoint(rect.Left, rect.Bottom),
+            new[] { Lighten(color, 0.35), color, Darken(color, 0.22) },
+            new[] { 0f, 0.45f, 1f },
+            SKShaderTileMode.Clamp);
+        paint.Shader = shader;
+        paint.Color = SKColors.White;
+        canvas.DrawPath(bodyPath, paint);
+        paint.Shader = null;
+    }
+
+    /// <summary>The lit top face of a 3D block: a trapezoid above the note, narrower at its back edge.</summary>
+    private void DrawBlockTopFace(SKCanvas canvas, SKPaint paint, SKRect rect, PerspectiveQuad quad, SKColor color, float centerX, float fallAreaHeight)
+    {
+        double width = rect.Right - rect.Left;
+        double backY = rect.Top - width * NoteShapeGeometry.BlockTopDepth;
+        double backLeftX = rect.Left + width * NoteShapeGeometry.BlockTopInset;
+        double backRightX = rect.Right - width * NoteShapeGeometry.BlockTopInset;
+
+        var backLeft = Perspective
+            ? PerspectiveView.MapPoint(backLeftX, backY, centerX, fallAreaHeight)
+            : new PerspectivePoint(backLeftX, backY);
+        var backRight = Perspective
+            ? PerspectiveView.MapPoint(backRightX, backY, centerX, fallAreaHeight)
+            : new PerspectivePoint(backRightX, backY);
+
+        using var path = new SKPath();
+        path.MoveTo((float)quad.TopLeft.X, (float)quad.TopLeft.Y);
+        path.LineTo((float)quad.TopRight.X, (float)quad.TopRight.Y);
+        path.LineTo((float)backRight.X, (float)backRight.Y);
+        path.LineTo((float)backLeft.X, (float)backLeft.Y);
+        path.Close();
+
+        paint.Shader = null;
+        paint.Color = Lighten(color, 0.5);
+        canvas.DrawPath(path, paint);
+    }
+
+    /// <summary>A faceted gem: darker left facet, lighter right facet, glossy centre panel and a bright ridge.</summary>
+    private static void DrawCrystal(SKCanvas canvas, SKPaint paint, SKRect rect, PerspectiveQuad quad, SKColor color)
+    {
+        paint.Shader = null;
+
+        using var left = PathFromFractions(quad, NoteShapeGeometry.CrystalLeftFacet);
+        using var right = PathFromFractions(quad, NoteShapeGeometry.CrystalRightFacet);
+        using var center = PathFromFractions(quad, NoteShapeGeometry.CrystalCenterFacet);
+
+        paint.Color = Darken(color, 0.2);
+        canvas.DrawPath(left, paint);
+        paint.Color = Lighten(color, 0.14);
+        canvas.DrawPath(right, paint);
+
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(rect.Left, rect.Top),
+            new SKPoint(rect.Left, rect.Bottom),
+            new[] { Lighten(color, 0.45), color, Darken(color, 0.2) },
+            new[] { 0f, 0.45f, 1f },
+            SKShaderTileMode.Clamp);
+        paint.Shader = shader;
+        paint.Color = SKColors.White;
+        canvas.DrawPath(center, paint);
+        paint.Shader = null;
+
+        // Bright ridge down the middle where the facets meet.
+        var ridgeTop = quad.PointAt(0.5, 0.04);
+        var ridgeBottom = quad.PointAt(0.5, 0.96);
+        using var ridge = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = Math.Max(1f, (float)quad.TopWidth * 0.06f),
+            StrokeCap = SKStrokeCap.Round,
+            Color = Lighten(color, 0.7).WithAlpha(200)
+        };
+        canvas.DrawLine((float)ridgeTop.X, (float)ridgeTop.Y, (float)ridgeBottom.X, (float)ridgeBottom.Y, ridge);
+    }
+
+    private static SKPath PathFromQuad(PerspectiveQuad quad)
+    {
+        var path = new SKPath();
+        path.MoveTo((float)quad.TopLeft.X, (float)quad.TopLeft.Y);
+        path.LineTo((float)quad.TopRight.X, (float)quad.TopRight.Y);
+        path.LineTo((float)quad.BottomRight.X, (float)quad.BottomRight.Y);
+        path.LineTo((float)quad.BottomLeft.X, (float)quad.BottomLeft.Y);
+        path.Close();
+        return path;
+    }
+
+    private static SKPath PathFromFractions(PerspectiveQuad quad, IReadOnlyList<(double X, double Y)> points)
+    {
+        var path = new SKPath();
+        for (int i = 0; i < points.Count; i++)
+        {
+            var point = quad.PointAt(points[i].X, points[i].Y);
+            if (i == 0)
+                path.MoveTo((float)point.X, (float)point.Y);
+            else
+                path.LineTo((float)point.X, (float)point.Y);
+        }
+        path.Close();
+        return path;
     }
 
     /// <summary>
