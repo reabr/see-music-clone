@@ -437,4 +437,29 @@ public class SheetMusicScoreTests
         Assert.Equal(NoteAccidental.Natural, heads.Single(h => h.Note.NoteNumber == 65).Accidental); // F natural
         Assert.Equal(NoteAccidental.Sharp, heads.Single(h => h.Note.NoteNumber == 68).Accidental);   // G#
     }
+
+    [Fact]
+    public void MeasuresFrom_ReturnsThePageStartingAtTheCurrentMeasure()
+    {
+        // Five bars: a note at the start of bars 1, 2, 3, 4 and 5.
+        var notes = new[] { 0.0, 2.0, 4.0, 6.0, 8.0 }.Select(t => Note(60, t, 0.5, Hand.Right)).ToList();
+        var score = SheetMusicScore.Build(notes);
+        Assert.Equal(5, score.Measures.Count);
+
+        Assert.Equal(new[] { 1, 2, 3 }, score.MeasuresFrom(0, 3).Select(m => m.Number));
+        Assert.Equal(new[] { 2, 3, 4 }, score.MeasuresFrom(1, 3).Select(m => m.Number));
+        Assert.Equal(new[] { 4, 5 }, score.MeasuresFrom(3, 3).Select(m => m.Number)); // fewer at the end
+        Assert.Equal(new[] { 5 }, score.MeasuresFrom(4, 3).Select(m => m.Number));
+        Assert.Equal(new[] { 5 }, score.MeasuresFrom(9, 3).Select(m => m.Number));    // index clamped to the last bar
+        Assert.Empty(score.MeasuresFrom(0, 0));
+    }
+
+    [Fact]
+    public void MeasuresFrom_SingleBarScore_StillShowsThatBar()
+    {
+        var score = SheetMusicScore.Build(Array.Empty<PianoNote>(), durationSeconds: 0);
+
+        Assert.Single(score.Measures);
+        Assert.Equal(new[] { 1 }, score.MeasuresFrom(0, 3).Select(m => m.Number));
+    }
 }

@@ -220,6 +220,19 @@ public sealed class SheetMusicScore
 
     public SheetMeasure MeasureAt(double timeSeconds) => Measures[MeasureIndexAt(timeSeconds)];
 
+    /// <summary>
+    /// The measures shown together on one page of systems: the measure at <paramref name="index"/>
+    /// on top, followed by up to <paramref name="count"/> - 1 later measures (fewer at the end of the song).
+    /// </summary>
+    public IReadOnlyList<SheetMeasure> MeasuresFrom(int index, int count)
+    {
+        if (Measures.Count == 0 || count <= 0)
+            return Array.Empty<SheetMeasure>();
+
+        int start = Math.Clamp(index, 0, Measures.Count - 1);
+        return Measures.Skip(start).Take(count).ToArray();
+    }
+
     public static SheetStaff StaffOf(PianoNote note) => note.IsRightHand ? SheetStaff.Treble : SheetStaff.Bass;
 
     /// <summary>Diatonic steps above the staff's bottom line (0 = bottom line, 8 = top line).</summary>

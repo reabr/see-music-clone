@@ -199,10 +199,12 @@ These settings are remembered and also used by `Batch Render`, together with you
 ## Live Sheet Music View
 
 Tick `Sheet music` in the Look tab to show the score beside the falling notes (it is off by
-default and applies to the live view). The panel follows playback: the current measure is
-drawn on a treble staff for the right hand and a bass staff for the left hand, notes sounding
-now are lit in their hand colour, notes already played are dimmed, and upcoming notes are
-bright. A play line sweeps the bar and a thin progress bar shows the measure's position.
+default and applies to the live view). The panel follows playback like a scrolling score: it
+shows up to three systems stacked, the measure being played on top and the next two below it,
+and the page scrolls one system up as each measure starts. Every system is drawn on a treble
+staff for the right hand and a bass staff for the left hand, notes sounding now are lit in
+their hand colour, notes already played are dimmed, and upcoming notes are bright. A play line
+sweeps the bar of the current system and a thin progress bar shows the measure's position.
 
 The layout uses the same 120 BPM 4/4 grid as `Save MusicXML` (quarter notes of half a second,
 two-second bars), so notes are placed by their real start times: chords share a stem, long

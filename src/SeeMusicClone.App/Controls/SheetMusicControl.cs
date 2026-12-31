@@ -95,6 +95,12 @@ public sealed class SheetMusicControl : FrameworkElement
     private const double HeaderHeight = 30;
     private const double ProgressHeight = 16;
 
+    // Up to three systems are shown (the current measure and the next two); the spacing between
+    // staff lines shrinks from 20 to 6 as the panel gets shorter, and fewer systems are shown below that.
+    private const int MaxSystems = 3;
+    private const double MinSpacing = 6;
+    private const double MaxSpacing = 20;
+
     private static void OnNotesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var control = (SheetMusicControl)d;
@@ -112,25 +118,24 @@ public sealed class SheetMusicControl : FrameworkElement
 
         _score ??= SheetMusicScore.Build(Notes);
         var score = _score;
-        var measure = score.MeasureAt(CurrentTime);
+        int currentIndex = score.MeasureIndexAt(CurrentTime);
+        var measure = score.Measures[currentIndex];
         double pixelsPerDip = GetPixelsPerDip();
 
         DrawHeader(dc, score, measure, width, pixelsPerDip);
 
         // Staff geometry: the two staves with one white-key step (spacing/2) per diatonic step,
-        // and middle C sitting exactly one ledger line between them.
+        // and middle C sitting exactly one ledger line between them. The panel holds up to three
+        // systems stacked vertically: the measure being played on top, the next measures below it,
+        // and the page scrolls one system up when playback moves to the next measure.
         double available = height - HeaderHeight - ProgressHeight;
-        double spacing = Math.Clamp(available / 12.5, 6, 20);
+        int rows = Math.Clamp((int)Math.Floor(available / (MinSpacing * 12.5)), 1, MaxSystems);
+        double spacing = Math.Clamp(available / (rows * 12.5), MinSpacing, MaxSpacing);
         double lineStep = spacing / 2;
-        // The whole system (11 steps: 4 + 2 gap + 4, plus a margin above and below) centred in the panel.
-        double top = HeaderHeight + Math.Max(0, (available - 11 * spacing) / 2);
-        double trebleTop = top + spacing;
-        double trebleBottom = trebleTop + 4 * spacing;
-        double bassTop = trebleBottom + 2 * spacing;
-        double bassBottom = bassTop + 4 * spacing;
+        double rowHeight = available / rows;
 
-        // Clefs, key signature and the 4/4 meter sit left of the first note: the clef at 14-40, the key
-        // signature from 46 on, the meter after it, and room left of an accidental on the first beat.
+        // Clefs, key signature and the 4/4 meter sit left of the first note of every system: the clef
+        // at 14-40, the key signature from 46 on, the meter after it, room left of an accidental.
         var key = score.Key;
         double keyStep = KeySymbolStep(key, spacing, pixelsPerDip);
         double meterCx = 46 + key.AccidentalCount * keyStep + spacing * 1.1;
@@ -138,19 +143,51 @@ public sealed class SheetMusicControl : FrameworkElement
         double right = 14;
         double usable = Math.Max(1, width - left - right);
 
-        DrawStaves(dc, width, trebleTop, trebleBottom, bassTop, bassBottom, left, pixelsPerDip, spacing);
-        DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip, key, keyStep, meterCx);
+        for (int row = 0; row < rows; row++)
+        {
+            int index = currentIndex + row;
+            if (index >= score.Measures.Count)
+                break;
 
-        var layouts = measure.Chords
-            .Select(chord => CreateLayout(chord, left, usable, lineStep, trebleBottom, bassBottom))
-            .ToList();
+            // The page scrolls: row 0 is always the measure being played, the rows below are the next ones.
+            // The whole system (11 steps: 4 + 2 gap + 4, plus a margin above and below) centred in its row.
+            double top = HeaderHeight + row * rowHeight + Math.Max(0, (rowHeight - 11 * spacing) / 2);
+            double trebleTop = top + spacing;
+            double trebleBottom = trebleTop + 4 * spacing;
+            double bassTop = trebleBottom + 2 * spacing;
+            double bassBottom = bassTop + 4 * spacing;
 
-        DrawBeams(dc, measure, layouts, spacing);
-        foreach (var layout in layouts)
-            DrawChord(dc, layout, spacing);
+            var rowMeasure = score.Measures[index];
+            DrawStaves(dc, width, trebleTop, trebleBottom, bassTop, bassBottom, spacing);
+            DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip, key, keyStep, meterCx);
 
-        DrawPlayLine(dc, measure, left, usable, trebleTop - spacing, bassBottom + spacing);
+            var layouts = rowMeasure.Chords
+                .Select(chord => CreateLayout(chord, left, usable, lineStep, trebleBottom, bassBottom))
+                .ToList();
+
+            DrawBeams(dc, rowMeasure, layouts, spacing);
+            foreach (var layout in layouts)
+                DrawChord(dc, layout, spacing);
+
+            if (row == 0)
+                DrawPlayLine(dc, rowMeasure, left, usable, trebleTop - spacing, bassBottom + spacing);
+        }
+
+        if (Notes.Count == 0)
+            DrawEmptyHint(dc, width, height, pixelsPerDip);
+
         DrawProgress(dc, measure, width, height);
+    }
+
+    private void DrawEmptyHint(DrawingContext dc, double width, double height, double pixelsPerDip)
+    {
+        var hint = new FormattedText(
+            "Open a song to see its score here, in step with the falling notes",
+            CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BoldTypeface, 12.5,
+            new SolidColorBrush(MutedTextColor), pixelsPerDip);
+        double cx = Math.Max(hint.Width / 2 + 14, width / 2);
+        double cy = (HeaderHeight + height - ProgressHeight) / 2;
+        dc.DrawText(hint, new Point(cx - hint.Width / 2, cy - hint.Height / 2));
     }
 
     /// <summary>Where a chord lands on the staff: its x, the y of every head and its staff's bottom line.</summary>
@@ -221,7 +258,7 @@ public sealed class SheetMusicControl : FrameworkElement
     private void DrawStaves(
         DrawingContext dc, double width,
         double trebleTop, double trebleBottom, double bassTop, double bassBottom,
-        double left, double pixelsPerDip, double spacing)
+        double spacing)
     {
         var linePen = new Pen(new SolidColorBrush(StaffLineColor), 1);
         linePen.Freeze();
@@ -241,15 +278,6 @@ public sealed class SheetMusicControl : FrameworkElement
         dc.DrawLine(barPen, new Point(width - 10, bassTop), new Point(width - 10, bassBottom));
         dc.DrawLine(barPen, new Point(12, trebleTop), new Point(12, trebleBottom));
         dc.DrawLine(barPen, new Point(12, bassTop), new Point(12, bassBottom));
-
-        if (Notes.Count == 0)
-        {
-            var hint = new FormattedText(
-                "Open a song to see its score here, in step with the falling notes",
-                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BoldTypeface, 12.5,
-                new SolidColorBrush(MutedTextColor), pixelsPerDip);
-            dc.DrawText(hint, new Point(Math.Max(left, width / 2 - hint.Width / 2), (trebleBottom + bassTop) / 2 - hint.Height / 2));
-        }
     }
 
     private static void DrawClefsAndMeter(
