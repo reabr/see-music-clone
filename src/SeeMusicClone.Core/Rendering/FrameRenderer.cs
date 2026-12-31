@@ -131,9 +131,6 @@ public sealed class FrameRenderer : IDisposable
     // Background pictures are darkened this much so notes stay readable on any image.
     private const byte BackgroundImageDim = 150;
 
-    // Width of a black-key note in tall frames, as a share of a white key.
-    private const double PortraitBlackNoteWidthOfWhiteKey = 0.8;
-
     private IReadOnlyList<string> _backgroundImagePaths = Array.Empty<string>();
     // Score for the sheet-music overlay, built once for the note list it was built from.
     private SheetMusicScore? _sheetScore;
@@ -263,15 +260,11 @@ public sealed class FrameRenderer : IDisposable
 
                 var color = GetNoteColor(note.IsRightHand);
 
-                // Full-length note, same as the live view. In tall frames (Shorts) the keys are
-                // narrow, so black-key notes are widened to read as clearly as white-key ones.
-                double noteX = key.X;
-                double noteWidth = key.Width;
-                if (key.IsBlack && Height > Width)
-                {
-                    noteWidth = Math.Max(key.Width, whiteKeyWidth * PortraitBlackNoteWidthOfWhiteKey);
-                    noteX = key.X + (key.Width - noteWidth) / 2;
-                }
+                // Full-length note, same as the live view. The note sits centred on its key and a
+                // little narrower, so neighbouring notes keep a gap; in tall frames (Shorts) the
+                // keys are narrow, so black-key notes are widened before that share.
+                var (noteX, noteWidth) = NoteRenderStyle.GetNoteColumn(
+                    key.X, key.Width, key.IsBlack, whiteKeyWidth, tallFrame: Height > Width);
 
                 var headRect = new SKRect(
                     (float)(noteX + 1),

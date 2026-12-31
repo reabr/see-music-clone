@@ -454,6 +454,7 @@ public sealed class FallingNotesControl : FrameworkElement
 
         var keys = PianoLayout.Compute(width, height);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
+        double whiteKeyWidth = keys.Where(k => !k.IsBlack).Select(k => k.Width).DefaultIfEmpty(width / 52).Average();
         PianoNote? best = null;
         double bestBottom = double.MaxValue;
 
@@ -469,7 +470,9 @@ public sealed class FallingNotesControl : FrameworkElement
             if (visibleBottom <= visibleTop)
                 continue;
 
-            var rect = new Rect(key.X + 1, visibleTop, Math.Max(1, key.Width - 2), visibleBottom - visibleTop);
+            var (noteX, noteWidth) = NoteRenderStyle.GetNoteColumn(
+                key.X, key.Width, key.IsBlack, whiteKeyWidth, tallFrame: height > width);
+            var rect = new Rect(noteX + 1, visibleTop, Math.Max(1, noteWidth - 2), visibleBottom - visibleTop);
             if (point.X < rect.X - 2 || point.X > rect.Right + 2 || point.Y < rect.Y - 2 || point.Y > rect.Bottom + 2)
                 continue;
 
@@ -494,6 +497,8 @@ public sealed class FallingNotesControl : FrameworkElement
         var keys = PianoLayout.Compute(width, height);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(Notes);
+        double whiteKeyWidth = keys.Where(k => !k.IsBlack).Select(k => k.Width).DefaultIfEmpty(width / 52).Average();
+        bool tallFrame = height > width;
         var fingerNumbers = ShowFingerNumbers || ShowHands ? _fingerNumbers ??= FingerAssigner.Assign(Notes) : null;
         double pixelsPerDip = fingerNumbers != null ? VisualTreeHelper.GetDpi(this).PixelsPerDip : 1.0;
         foreach (var note in Notes)
@@ -527,7 +532,9 @@ public sealed class FallingNotesControl : FrameworkElement
             double noteHeight = noteBottom - noteY;
             if (noteHeight <= 0) continue;
 
-            var noteRect = new Rect(key.X + 1, noteY, Math.Max(1, key.Width - 2), noteHeight);
+            var (noteX, noteWidth) = NoteRenderStyle.GetNoteColumn(
+                key.X, key.Width, key.IsBlack, whiteKeyWidth, tallFrame);
+            var noteRect = new Rect(noteX + 1, noteY, Math.Max(1, noteWidth - 2), noteHeight);
 
             if (NoteShape == NoteBodyShape.Bar && !Perspective)
             {

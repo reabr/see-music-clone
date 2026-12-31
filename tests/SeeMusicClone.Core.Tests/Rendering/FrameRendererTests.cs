@@ -417,6 +417,32 @@ public sealed class FrameRendererTests
         Assert.Equal(0, AlphaAt(pixels, 640, 2, 2)); // the background still stays transparent
     }
 
+    [Fact]
+    public void RenderFrame_NotesAreNarrowerThanTheirKeys_WithAGapBetweenNeighbours()
+    {
+        // E4 and F4 are neighbouring white keys played together: each note sits centred on its
+        // key and a little narrower, so the two notes leave a gap between them.
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 64, StartTimeSeconds = 1.0, DurationSeconds = 0.5, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 65, StartTimeSeconds = 1.0, DurationSeconds = 0.5, Hand = Hand.Right }
+        };
+        using var renderer = new FrameRenderer(640, 360) { ShowEffects = false, ShowNoteLabels = false };
+
+        // 0.8 s before the notes reach the keys their bodies cross row 150.
+        var pixels = renderer.RenderFrame(notes, timeSeconds: 0.2);
+
+        var runs = NoteColourRuns(pixels, 640, row: 150);
+        double whiteKeyWidth = 640 / 52.0;
+        double expectedWidth = whiteKeyWidth * NoteRenderStyle.NoteWidthOfKey - 2;
+
+        Assert.Equal(2, runs.Count);
+        foreach (var (start, length) in runs)
+            Assert.InRange(length, expectedWidth - 2.5, expectedWidth + 1);
+        int gap = runs[1].Start - (runs[0].Start + runs[0].Length);
+        Assert.True(gap >= 3, $"neighbouring notes should leave a gap, got {gap} px for the runs {runs[0]} and {runs[1]}");
+    }
+
     private static int AlphaAt(byte[] frame, int width, int x, int y) => frame[(y * width + x) * 4 + 3];
 
     private static int CountOpaquePixels(byte[] frame, int width, int row)
@@ -426,6 +452,26 @@ public sealed class FrameRendererTests
             if (AlphaAt(frame, width, x, row) == 255)
                 count++;
         return count;
+    }
+
+    // Runs (start, length) of right-hand-coloured pixels along a row of a BGRA frame.
+    private static List<(int Start, int Length)> NoteColourRuns(byte[] frame, int width, int row)
+    {
+        var runs = new List<(int Start, int Length)>();
+        int start = -1;
+        for (int x = 0; x < width; x++)
+        {
+            int i = (row * width + x) * 4;
+            bool note = frame[i] == 101 && frame[i + 1] == 138 && frame[i + 2] == 255 && frame[i + 3] == 255;
+            if (note && start < 0) start = x;
+            if (!note && start >= 0)
+            {
+                runs.Add((start, x - start));
+                start = -1;
+            }
+        }
+        if (start >= 0) runs.Add((start, width - start));
+        return runs;
     }
 
     // Counts pixels of the right-hand colour (255,138,101) in a row of a BGRA frame.

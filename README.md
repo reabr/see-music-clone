@@ -210,6 +210,9 @@ Under `Export`:
 - `Note shape` - how each falling note is drawn, live and in exports: `Bar (classic)` is the
   glossy rounded bar, `Crystal` a faceted gem (darker left facet, lighter right facet, glossy
   centre and a bright ridge), `3D block` the bar with a lit top face that gives it depth.
+  Every note sits centred on its key and is a little narrower than the key, so neighbouring
+  notes keep a gap; in portrait (Shorts) videos black-key notes are widened so they stay as
+  readable as white-key ones.
 - `3D perspective` (off by default) - a depth view: the notes fall down lanes that narrow
   towards a vanishing point above the keyboard (the keyboard edge keeps its full width), so
   notes high in the frame are slimmer and lean towards the centre. Works with every note shape.
