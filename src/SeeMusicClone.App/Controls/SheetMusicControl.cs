@@ -130,11 +130,47 @@ public sealed class SheetMusicControl : FrameworkElement
         DrawStaves(dc, width, trebleTop, trebleBottom, bassTop, bassBottom, left, pixelsPerDip, spacing);
         DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip);
 
-        foreach (var chord in measure.Chords)
-            DrawChord(dc, chord, left, usable, lineStep, trebleBottom, bassBottom, spacing);
+        var layouts = measure.Chords
+            .Select(chord => CreateLayout(chord, left, usable, lineStep, trebleBottom, bassBottom))
+            .ToList();
+
+        DrawBeams(dc, measure, layouts, spacing);
+        foreach (var layout in layouts)
+            DrawChord(dc, layout, spacing);
 
         DrawPlayLine(dc, measure, left, usable, trebleTop - spacing, bassBottom + spacing);
         DrawProgress(dc, measure, width, height);
+    }
+
+    /// <summary>Where a chord lands on the staff: its x, the y of every head and its staff's bottom line.</summary>
+    private sealed class ChordLayout
+    {
+        public required SheetChord Chord { get; init; }
+        public required double X { get; init; }
+        public required double[] Ys { get; init; }
+        public required double StaffBottom { get; init; }
+    }
+
+    private static ChordLayout CreateLayout(
+        SheetChord chord, double left, double usable, double lineStep, double trebleBottom, double bassBottom)
+    {
+        double x = left + chord.StartDivision / (double)SheetMusicScore.MeasureDivisions * usable;
+        double staffBottom = chord.Staff == SheetStaff.Treble ? trebleBottom : bassBottom;
+        return new ChordLayout
+        {
+            Chord = chord,
+            X = x,
+            StaffBottom = staffBottom,
+            Ys = chord.Heads.Select(h => staffBottom - h.StaffPosition * lineStep).ToArray()
+        };
+    }
+
+    private Color NoteColorOf(SheetChord chord)
+    {
+        if (chord.IsActiveAt(CurrentTime))
+            return chord.Staff == SheetStaff.Treble ? RightHandColor : LeftHandColor;
+        bool played = chord.Heads.All(h => h.Note.EndTimeSeconds <= CurrentTime);
+        return played ? PlayedNoteColor : FutureNoteColor;
     }
 
     private double GetPixelsPerDip()
@@ -232,35 +268,29 @@ public sealed class SheetMusicControl : FrameworkElement
         }
     }
 
-    private void DrawChord(
-        DrawingContext dc, SheetChord chord,
-        double left, double usable, double lineStep, double trebleBottom, double bassBottom, double spacing)
+    private void DrawChord(DrawingContext dc, ChordLayout layout, double spacing)
     {
-        double x = left + chord.StartDivision / (double)SheetMusicScore.MeasureDivisions * usable;
-        double staffBottom = chord.Staff == SheetStaff.Treble ? trebleBottom : bassBottom;
+        var chord = layout.Chord;
+        double x = layout.X;
+        double[] ys = layout.Ys;
+        double staffBottom = layout.StaffBottom;
+        double lineStep = spacing / 2;
 
-        bool active = chord.IsActiveAt(CurrentTime);
-        bool played = !active && chord.Heads.All(h => h.Note.EndTimeSeconds <= CurrentTime);
-        Color noteColor = active
-            ? (chord.Staff == SheetStaff.Treble ? RightHandColor : LeftHandColor)
-            : played ? PlayedNoteColor : FutureNoteColor;
-
-        int length = chord.LengthDivisions;
-        bool hollow = length >= 960;         // half note and whole note have open heads
-        bool hasStem = length < 1920;        // a whole note has no stem
-        int flags = length < 120 ? 3 : length < 240 ? 2 : length < 480 ? 1 : 0;
+        Color noteColor = NoteColorOf(chord);
+        // Written value from the core: dotted lengths keep their base (dotted quarter = quarter value).
+        int baseDivisions = chord.BaseDivisions;
+        bool hollow = baseDivisions >= 960;        // half note and whole note have open heads
+        bool hasStem = baseDivisions < 1920 && chord.BeamLevel == 0; // beamed chords get their stems from DrawBeams
+        int flags = baseDivisions >= 480 ? 0 : baseDivisions >= 240 ? 1 : baseDivisions >= 120 ? 2 : 3;
 
         double headWidth = spacing * 1.15;
         double headHeight = spacing * 0.82;
 
-        // Notes' y positions and the staff positions that need ledger lines.
-        var ys = chord.Heads.Select(h => staffBottom - h.StaffPosition * lineStep).ToArray();
-        bool stemUp = chord.Heads.Average(h => h.StaffPosition) < 4; // below the middle line -> stem up
-
+        // Ledger lines: every second step beyond the staff is a short line.
         var noteBrush = new SolidColorBrush(noteColor);
         noteBrush.Freeze();
 
-        if (active)
+        if (chord.IsActiveAt(CurrentTime))
         {
             foreach (double y in ys)
             {
@@ -269,7 +299,6 @@ public sealed class SheetMusicControl : FrameworkElement
             }
         }
 
-        // Ledger lines: every second step beyond the staff is a short line.
         var ledgerPen = new Pen(noteBrush, 1.2);
         ledgerPen.Freeze();
         foreach (int position in chord.Heads.Select(h => h.StaffPosition))
@@ -281,8 +310,10 @@ public sealed class SheetMusicControl : FrameworkElement
         }
 
         // Stems and flags first, then the heads on top so stems come out of the head edge.
+        // Beamed chords get their stems and beams from DrawBeams instead.
         if (hasStem)
         {
+            bool stemUp = chord.StemUp;
             double stemX = stemUp ? x + headWidth * 0.48 : x - headWidth * 0.48;
             double tipY = stemUp ? ys.Min() - 3.4 * spacing : ys.Max() + 3.4 * spacing;
             double baseY = stemUp ? ys.Max() : ys.Min();
@@ -305,6 +336,19 @@ public sealed class SheetMusicControl : FrameworkElement
                 dc.DrawEllipse(noteBrush, null, new Point(x, y), headWidth / 2, headHeight / 2);
         }
 
+        // Augmentation dots: to the right of the head, lifted into the space above when the head sits on a line.
+        if (chord.IsDotted)
+        {
+            double radius = Math.Max(1.2, spacing * 0.21);
+            double dotX = x + headWidth * 0.95;
+            for (int i = 0; i < chord.Heads.Count; i++)
+            {
+                bool onLine = chord.Heads[i].StaffPosition % 2 == 0;
+                double dotY = onLine ? ys[i] - lineStep : ys[i];
+                dc.DrawEllipse(noteBrush, null, new Point(dotX, dotY), radius, radius);
+            }
+        }
+
         // Sharps sit to the left of the heads (staggered down when a chord has more than one).
         double pixelsPerDip = GetPixelsPerDip();
         int sharpIndex = 0;
@@ -317,6 +361,96 @@ public sealed class SheetMusicControl : FrameworkElement
             double sharpX = x - headWidth * 0.9 - sharp.Width - (sharpIndex % 2) * spacing * 0.8;
             dc.DrawText(sharp, new Point(sharpX, ys[i] - sharp.Height / 2));
             sharpIndex++;
+        }
+    }
+
+    /// <summary>
+    /// Stems and beams of one measure: every beam group gets stems up (or down) to a shared beam line,
+    /// a primary beam across the whole group, and shorter beams for the chords that carry them.
+    /// </summary>
+    private void DrawBeams(DrawingContext dc, SheetMeasure measure, IReadOnlyList<ChordLayout> layouts, double spacing)
+    {
+        if (measure.BeamGroups.Count == 0)
+            return;
+
+        var layoutByChord = new Dictionary<SheetChord, ChordLayout>(ReferenceEqualityComparer.Instance);
+        foreach (var layout in layouts)
+            layoutByChord[layout.Chord] = layout;
+
+        double headWidth = spacing * 1.15;
+        double thickness = spacing * 0.5;
+        double gap = spacing * 0.3;
+        double pitch = thickness + gap;
+        double stemWidth = Math.Max(1.2, spacing * 0.16);
+
+        foreach (var group in measure.BeamGroups)
+        {
+            var groupLayouts = group.Chords.Select(c => layoutByChord[c]).ToList();
+            bool stemUp = group.StemUp;
+            double stemOffset = (stemUp ? 0.48 : -0.48) * headWidth;
+            double[] stemXs = groupLayouts.Select(l => l.X + stemOffset).ToArray();
+
+            // Inner edge of the primary beam, placed 3.4 spaces beyond the group's outermost head.
+            double edgeY = stemUp
+                ? groupLayouts.Min(l => l.Ys.Min()) - 3.4 * spacing
+                : groupLayouts.Max(l => l.Ys.Max()) + 3.4 * spacing;
+
+            // Stems: from each chord's far head to the outermost beam.
+            double stemEndY = stemUp
+                ? edgeY + (group.Beams - 1) * pitch + thickness
+                : edgeY - (group.Beams - 1) * pitch - thickness;
+            for (int i = 0; i < groupLayouts.Count; i++)
+            {
+                var stem = new Pen(new SolidColorBrush(NoteColorOf(group.Chords[i])), stemWidth)
+                {
+                    StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Flat
+                };
+                stem.Freeze();
+                double baseY = stemUp ? groupLayouts[i].Ys.Max() : groupLayouts[i].Ys.Min();
+                dc.DrawLine(stem, new Point(stemXs[i], baseY), new Point(stemXs[i], stemEndY));
+            }
+
+            // Beam ink follows the group state: sounding chords light it in the hand colour,
+            // a group still to come is bright, a finished one is dimmed.
+            Color beamColor = group.Chords.Any(c => c.IsActiveAt(CurrentTime)) ? NoteColorOf(group.Chords[0])
+                : group.Chords.Any(c => c.Heads.Any(h => h.Note.EndTimeSeconds > CurrentTime)) ? FutureNoteColor
+                : PlayedNoteColor;
+            var beamBrush = new SolidColorBrush(beamColor);
+            beamBrush.Freeze();
+
+            // Primary beam across the whole group.
+            dc.DrawRectangle(beamBrush, null, new Rect(
+                stemXs[0], stemUp ? edgeY : edgeY - thickness, stemXs[^1] - stemXs[0], thickness));
+
+            // Extra beams: contiguous runs of chords that need that many beams; a run of one gets a stub.
+            for (int level = 2; level <= group.Beams; level++)
+            {
+                double offset = (level - 1) * pitch;
+                double y = stemUp ? edgeY + offset : edgeY - offset - thickness;
+                int i = 0;
+                while (i < groupLayouts.Count)
+                {
+                    if (group.Chords[i].BeamLevel < level) { i++; continue; }
+                    int j = i;
+                    while (j + 1 < groupLayouts.Count && group.Chords[j + 1].BeamLevel >= level)
+                        j++;
+
+                    if (j > i)
+                    {
+                        dc.DrawRectangle(beamBrush, null, new Rect(stemXs[i], y, stemXs[j] - stemXs[i], thickness));
+                    }
+                    else
+                    {
+                        double stub = spacing;
+                        bool towardRight = i < groupLayouts.Count - 1;
+                        dc.DrawRectangle(beamBrush, null, towardRight
+                            ? new Rect(stemXs[i], y, stub, thickness)
+                            : new Rect(stemXs[i] - stub, y, stub, thickness));
+                    }
+                    i = j + 1;
+                }
+            }
         }
     }
 

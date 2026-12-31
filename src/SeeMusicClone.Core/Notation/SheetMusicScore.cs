@@ -51,8 +51,35 @@ public sealed class SheetChord
 
     public IReadOnlyList<SheetNoteHead> Heads { get; init; } = Array.Empty<SheetNoteHead>();
 
+    /// <summary>Written value without the dot: 1920 whole, 960 half, 480 quarter, 240 eighth, 120 16th, 60 32nd.</summary>
+    public int BaseDivisions { get; internal set; }
+
+    /// <summary>True for dotted values (half + dot = 1440, dotted quarter = 720, dotted eighth = 360 ...).</summary>
+    public bool IsDotted { get; internal set; }
+
+    /// <summary>True when the stem points up (the notes sit below the middle line, or the beam group does).</summary>
+    public bool StemUp { get; internal set; }
+
+    /// <summary>Number of beams joining this chord to neighbours (0 = not beamed: a flag or no stem).</summary>
+    public int BeamLevel { get; internal set; }
+
     /// <summary>True while any of its real notes sounds.</summary>
     public bool IsActiveAt(double timeSeconds) => Heads.Any(h => h.IsActiveAt(timeSeconds));
+}
+
+/// <summary>Eighth notes or shorter joined by beams within one beat of the same staff.</summary>
+public sealed class SheetBeamGroup
+{
+    public SheetStaff Staff { get; init; }
+
+    /// <summary>The beamed chords in time order (at least two).</summary>
+    public IReadOnlyList<SheetChord> Chords { get; init; } = Array.Empty<SheetChord>();
+
+    /// <summary>Number of beams across the group: 1 (eighths), 2 (sixteenths) or 3 (thirty-seconds).</summary>
+    public int Beams { get; init; }
+
+    /// <summary>Shared stem direction of the group.</summary>
+    public bool StemUp { get; init; }
 }
 
 /// <summary>One bar of the sheet: the chords of both hands that start in it.</summary>
@@ -66,6 +93,9 @@ public sealed class SheetMeasure
     public double EndSeconds => StartSeconds + SheetMusicScore.MeasureSeconds;
 
     public IReadOnlyList<SheetChord> Chords { get; init; } = Array.Empty<SheetChord>();
+
+    /// <summary>Runs of eighth notes or shorter beamed together within a beat.</summary>
+    public IReadOnlyList<SheetBeamGroup> BeamGroups { get; init; } = Array.Empty<SheetBeamGroup>();
 }
 
 /// <summary>
@@ -133,22 +163,29 @@ public sealed class SheetMusicScore
                 {
                     var chordEvents = group.OrderBy(e => e.Note.NoteNumber).ToList();
                     int length = Math.Max(1, chordEvents.Min(e => Math.Min(e.Length, end - group.Key)));
+                    int baseDivisions = BaseValueOf(length, out bool dotted);
                     chords.Add(new SheetChord
                     {
                         Staff = staff,
                         StartDivision = group.Key - start,
                         LengthDivisions = length,
                         StartSeconds = measure * MeasureSeconds + (group.Key - start) * DivisionSeconds,
-                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff)).ToList()
+                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff)).ToList(),
+                        BaseDivisions = baseDivisions,
+                        IsDotted = dotted
                     });
                 }
             }
+
+            chords = chords.OrderBy(c => c.StartDivision).ThenBy(c => c.Staff).ToList();
+            var beamGroups = AssignStemsAndBeams(chords);
 
             measures.Add(new SheetMeasure
             {
                 Number = measure + 1,
                 StartSeconds = measure * MeasureSeconds,
-                Chords = chords.OrderBy(c => c.StartDivision).ThenBy(c => c.Staff).ToList()
+                Chords = chords,
+                BeamGroups = beamGroups
             });
         }
 
@@ -192,4 +229,101 @@ public sealed class SheetMusicScore
 
     private static int ToDivision(double seconds) =>
         (int)Math.Round(Math.Max(0, seconds) / DivisionSeconds);
+
+    // Plain note values in divisions, longest first.
+    private static readonly int[] NoteValues = { 1920, 960, 480, 240, 120, 60 };
+
+    /// <summary>
+    /// The undotted value of a written length (e.g. 720 is a dotted quarter, 720 = 480 + 240 → 480),
+    /// and whether the length is dotted. Lengths that match no standard value keep their own length.
+    /// </summary>
+    public static int BaseValueOf(int lengthDivisions, out bool dotted)
+    {
+        dotted = false;
+        foreach (int value in NoteValues)
+        {
+            if (lengthDivisions == value)
+                return value;
+            if (lengthDivisions == value + value / 2)
+            {
+                dotted = true;
+                return value;
+            }
+        }
+        return lengthDivisions;
+    }
+
+    private static int BeamLevelOf(int baseDivisions) =>
+        baseDivisions >= DivisionsPerQuarter ? 0
+        : baseDivisions >= 240 ? 1
+        : baseDivisions >= 120 ? 2
+        : 3;
+
+    /// <summary>
+    /// Sets the stem direction of every chord and beams runs of eighth notes or shorter that follow
+    /// each other without a gap inside one beat of the same staff.
+    /// </summary>
+    private static List<SheetBeamGroup> AssignStemsAndBeams(List<SheetChord> chords)
+    {
+        var beamGroups = new List<SheetBeamGroup>();
+
+        foreach (var staff in new[] { SheetStaff.Treble, SheetStaff.Bass })
+        {
+            var staffChords = chords.Where(c => c.Staff == staff).OrderBy(c => c.StartDivision).ToList();
+            int i = 0;
+            while (i < staffChords.Count)
+            {
+                var first = staffChords[i];
+                if (BeamLevelOf(first.BaseDivisions) == 0)
+                {
+                    first.StemUp = StemUpFor(first.Heads);
+                    i++;
+                    continue;
+                }
+
+                int j = i + 1;
+                int beat = first.StartDivision / DivisionsPerQuarter;
+                int expectedStart = first.StartDivision + first.LengthDivisions;
+                while (j < staffChords.Count
+                       && BeamLevelOf(staffChords[j].BaseDivisions) > 0
+                       && staffChords[j].StartDivision == expectedStart
+                       && staffChords[j].StartDivision / DivisionsPerQuarter == beat)
+                {
+                    expectedStart = staffChords[j].StartDivision + staffChords[j].LengthDivisions;
+                    j++;
+                }
+
+                if (j - i == 1)
+                {
+                    first.StemUp = StemUpFor(first.Heads);
+                    i++;
+                    continue;
+                }
+
+                var group = staffChords.GetRange(i, j - i);
+                var heads = group.SelectMany(c => c.Heads).ToList();
+                bool stemUp = StemUpFor(heads);
+                int beams = 0;
+                foreach (var chord in group)
+                {
+                    chord.StemUp = stemUp;
+                    chord.BeamLevel = BeamLevelOf(chord.BaseDivisions);
+                    beams = Math.Max(beams, chord.BeamLevel);
+                }
+
+                beamGroups.Add(new SheetBeamGroup { Staff = staff, Chords = group, Beams = beams, StemUp = stemUp });
+                i = j;
+            }
+        }
+
+        return beamGroups;
+    }
+
+    /// <summary>Stems point away from the middle line; the note farthest from it decides the direction.</summary>
+    private static bool StemUpFor(IReadOnlyList<SheetNoteHead> heads)
+    {
+        int min = heads.Min(h => h.StaffPosition);
+        int max = heads.Max(h => h.StaffPosition);
+        return 4 - min >= max - 4;
+    }
 }

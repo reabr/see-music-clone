@@ -206,7 +206,11 @@ bright. A play line sweeps the bar and a thin progress bar shows the measure's p
 
 The layout uses the same 120 BPM 4/4 grid as `Save MusicXML` (quarter notes of half a second,
 two-second bars), so notes are placed by their real start times: chords share a stem, sharps
-are written on the next letter (C#, F#...), long notes are open and short notes get flags.
+are written on the next letter (C#, F#...), long notes are open, short notes get flags and
+durations that are half plus a half get a dot (a dotted quarter is a quarter with a dot).
+Eighth notes and shorter are joined by beams: notes that follow each other without a gap
+inside one beat share one beam per note value (one beam for eighths, two for sixteenths),
+with all the stems of a beam pointing the same way.
 The live score is a guide tied to the falling notes; for the full score with ties, repeats and
 the original tempo use `Save MusicXML` and open it in MuseScore.
 

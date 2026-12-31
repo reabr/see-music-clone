@@ -215,4 +215,188 @@ public class SheetMusicScoreTests
         Assert.Equal(0.5, chord.StartSeconds);
         Assert.Equal(0.25, chord.DurationSeconds);
     }
+
+    [Theory]
+    [InlineData(1920, 1920, false)] // whole
+    [InlineData(1440, 960, true)]   // dotted half
+    [InlineData(960, 960, false)]   // half
+    [InlineData(720, 480, true)]    // dotted quarter
+    [InlineData(480, 480, false)]   // quarter
+    [InlineData(360, 240, true)]    // dotted eighth
+    [InlineData(240, 240, false)]   // eighth
+    [InlineData(180, 120, true)]    // dotted 16th
+    [InlineData(120, 120, false)]   // 16th
+    [InlineData(90, 60, true)]      // dotted 32nd
+    [InlineData(60, 60, false)]     // 32nd
+    [InlineData(100, 100, false)]   // off-grid length keeps its own value
+    public void BaseValueOf_MatchesNoteValuesAndDots(int length, int expectedBase, bool expectedDotted)
+    {
+        Assert.Equal(expectedBase, SheetMusicScore.BaseValueOf(length, out bool dotted));
+        Assert.Equal(expectedDotted, dotted);
+    }
+
+    [Fact]
+    public void Build_DottedQuarter_IsMarkedDotted()
+    {
+        var score = SheetMusicScore.Build(new[] { Note(60, 0.0, 0.75, Hand.Right) }); // 0.75 s = 720 divisions
+
+        var chord = Assert.Single(score.Measures[0].Chords);
+        Assert.Equal(720, chord.LengthDivisions);
+        Assert.Equal(480, chord.BaseDivisions);
+        Assert.True(chord.IsDotted);
+    }
+
+    [Fact]
+    public void Build_TwoEighthsInOneBeat_FormOneBeamGroup()
+    {
+        // 0.25 s = eighth note at 120 BPM; two of them fill the first beat (0.5 s).
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.25, Hand.Right),
+            Note(62, 0.25, 0.25, Hand.Right)
+        });
+
+        var measure = score.Measures[0];
+        var group = Assert.Single(measure.BeamGroups);
+        Assert.Equal(SheetStaff.Treble, group.Staff);
+        Assert.Equal(1, group.Beams);
+        Assert.Equal(new[] { 0, 240 }, group.Chords.Select(c => c.StartDivision));
+        Assert.All(measure.Chords, c => Assert.Equal(1, c.BeamLevel));
+    }
+
+    [Fact]
+    public void Build_FourEighths_AreBeamedPerBeat()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.25, Hand.Right),
+            Note(62, 0.25, 0.25, Hand.Right),
+            Note(64, 0.5, 0.25, Hand.Right),
+            Note(65, 0.75, 0.25, Hand.Right)
+        });
+
+        var groups = score.Measures[0].BeamGroups;
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(new[] { 0, 240 }, groups[0].Chords.Select(c => c.StartDivision));
+        Assert.Equal(new[] { 480, 720 }, groups[1].Chords.Select(c => c.StartDivision));
+    }
+
+    [Fact]
+    public void Build_SixteenthRun_HasTwoBeams()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.125, Hand.Right),
+            Note(62, 0.125, 0.125, Hand.Right),
+            Note(64, 0.25, 0.125, Hand.Right),
+            Note(65, 0.375, 0.125, Hand.Right)
+        });
+
+        var group = Assert.Single(score.Measures[0].BeamGroups);
+        Assert.Equal(2, group.Beams);
+        Assert.All(score.Measures[0].Chords, c => Assert.Equal(2, c.BeamLevel));
+        Assert.Equal(120, score.Measures[0].Chords[0].BaseDivisions);
+    }
+
+    [Fact]
+    public void Build_MixedEighthAndSixteenths_KeepPerChordBeamLevels()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.25, Hand.Right),   // eighth
+            Note(62, 0.25, 0.125, Hand.Right), // 16th
+            Note(64, 0.375, 0.125, Hand.Right) // 16th
+        });
+
+        var group = Assert.Single(score.Measures[0].BeamGroups);
+        Assert.Equal(3, group.Chords.Count);
+        Assert.Equal(2, group.Beams);
+        Assert.Equal(new[] { 1, 2, 2 }, group.Chords.Select(c => c.BeamLevel));
+    }
+
+    [Fact]
+    public void Build_DottedEighthAndSixteenth_ShareOneBeamGroup()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.375, Hand.Right),  // dotted eighth = 360
+            Note(62, 0.375, 0.125, Hand.Right) // 16th = 120
+        });
+
+        var group = Assert.Single(score.Measures[0].BeamGroups);
+        Assert.Equal(new[] { 1, 2 }, group.Chords.Select(c => c.BeamLevel));
+        Assert.True(group.Chords[0].IsDotted);
+        Assert.False(group.Chords[1].IsDotted);
+    }
+
+    [Fact]
+    public void Build_LoneShortNoteOrGap_IsNotBeamed()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.25, Hand.Right),   // eighth, alone in beat 1
+            Note(62, 0.75, 0.25, Hand.Right),  // eighth, alone in beat 2
+            Note(64, 1.0, 0.25, Hand.Right),   // eighth, beat 3
+            Note(65, 1.5, 0.125, Hand.Right)   // 16th after a gap, in the next beat
+        });
+
+        Assert.Empty(score.Measures[0].BeamGroups);
+        Assert.All(score.Measures[0].Chords, c => Assert.Equal(0, c.BeamLevel));
+    }
+
+    [Fact]
+    public void Build_RightAndLeftHandEighths_AreNotBeamedTogether()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.25, Hand.Right),
+            Note(48, 0.25, 0.25, Hand.Left)
+        });
+
+        Assert.Empty(score.Measures[0].BeamGroups);
+    }
+
+    [Fact]
+    public void Build_ShortNotesAfterAQuarter_BeamWithinTheirBeat()
+    {
+        // A quarter note fills beat 1; the two 16ths that follow it share beat 2 and are beamed.
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.5, Hand.Right),   // quarter
+            Note(62, 0.5, 0.125, Hand.Right), // 16th
+            Note(64, 0.625, 0.125, Hand.Right) // 16th
+        });
+
+        var group = Assert.Single(score.Measures[0].BeamGroups);
+        Assert.Equal(new[] { 480, 600 }, group.Chords.Select(c => c.StartDivision));
+        Assert.Equal(2, group.Beams);
+    }
+
+    [Fact]
+    public void Build_StemDirection_PointsAwayFromTheMiddleLine()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(60, 0.0, 0.5, Hand.Right), // C4, well below the treble staff: stem up
+            Note(81, 1.0, 0.5, Hand.Right)  // A5, on a ledger line above: stem down
+        });
+
+        var chords = score.Measures[0].Chords;
+        Assert.True(chords[0].StemUp);
+        Assert.False(chords[1].StemUp);
+    }
+
+    [Fact]
+    public void Build_BeamGroup_SharesTheStemDirectionOfItsFarthestNote()
+    {
+        var score = SheetMusicScore.Build(new[]
+        {
+            Note(74, 0.0, 0.25, Hand.Right), // D5, above the middle line: stem down
+            Note(77, 0.25, 0.25, Hand.Right) // F5, top line
+        });
+
+        var group = Assert.Single(score.Measures[0].BeamGroups);
+        Assert.False(group.StemUp);
+        Assert.All(group.Chords, c => Assert.False(c.StemUp));
+    }
 }
