@@ -185,6 +185,110 @@ public sealed class BatchRendererOverlayTests
         Assert.DoesNotContain("colorchannelmixer", filter);
     }
 
+    [Fact]
+    public void BuildOverlayFilter_KeyboardAlignedWithIdentityFit_MatchesFullFrame()
+    {
+        var fullFrame = new BatchRenderOptions
+        {
+            Width = 1920, Height = 1080, Fps = 30, OverlayVideoLayout = OverlayVideoLayout.FullFrame
+        };
+        var keyboardAligned = new BatchRenderOptions
+        {
+            Width = 1920, Height = 1080, Fps = 30, OverlayVideoLayout = OverlayVideoLayout.KeyboardAligned
+        };
+
+        Assert.Equal(
+            BatchRenderer.BuildOverlayFilter(fullFrame, overlayInput: 2, delaySeconds: 0),
+            BatchRenderer.BuildOverlayFilter(keyboardAligned, overlayInput: 2, delaySeconds: 0));
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_KeyboardAlignedFit_RotatesScalesAndMovesTheFootage()
+    {
+        var options = new BatchRenderOptions
+        {
+            Width = 1920, Height = 1080, Fps = 30,
+            OverlayVideoLayout = OverlayVideoLayout.KeyboardAligned,
+            OverlayVideoFit = new OverlayVideoFit(OffsetXPercent: 10, OffsetYPercent: -5, Scale: 1.5, RotationDegrees: 10)
+        };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 2, delaySeconds: 0);
+
+        // 10 degrees = 0.174533 rad. The footage is covered to the frame, turned about its centre
+        // (transparent corners out), zoomed, then moved 10% of the width (192 px) and -5% of the height (-54 px).
+        Assert.Contains(
+            "colorchannelmixer=rr=0.68:gg=0.68:bb=0.68,format=rgba," +
+            "rotate=0.174533:ow=rotw(0.174533):oh=roth(0.174533):fillcolor=none," +
+            "scale=iw*1.5:ih*1.5,setpts=PTS-STARTPTS[foot]",
+            filter);
+        Assert.Contains("[fill][foot]overlay=x=(main_w-overlay_w)/2+192:y=(main_h-overlay_h)/2-54:format=rgb[footOnFill]", filter);
+        Assert.EndsWith("[bg][notes]overlay=0:0:format=rgb:alpha=premultiplied:shortest=1[outv]", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_KeyboardAlignedOffsetOnly_KeepsTheFootagePixelFormatAndMovesIt()
+    {
+        var options = new BatchRenderOptions
+        {
+            Width = 1080, Height = 1920, Fps = 30,
+            OverlayVideoLayout = OverlayVideoLayout.KeyboardAligned,
+            OverlayVideoFit = new OverlayVideoFit(OffsetXPercent: -12.5, OffsetYPercent: 0, Scale: 1, RotationDegrees: 0)
+        };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 1, delaySeconds: 0);
+
+        Assert.Contains("colorchannelmixer=rr=0.68:gg=0.68:bb=0.68,setpts=PTS-STARTPTS[foot]", filter);
+        Assert.DoesNotContain("format=rgba", filter);
+        Assert.DoesNotContain("rotate", filter);
+        Assert.DoesNotContain("scale=iw*", filter);
+        Assert.Contains("[fill][foot]overlay=x=(main_w-overlay_w)/2-135:y=(main_h-overlay_h)/2+0:format=rgb[footOnFill]", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_KeyboardAlignedScaleOnly_ZoomsWithoutTurning()
+    {
+        var options = new BatchRenderOptions
+        {
+            Width = 1920, Height = 1080, Fps = 30,
+            OverlayVideoLayout = OverlayVideoLayout.KeyboardAligned,
+            OverlayVideoFit = new OverlayVideoFit(0, 0, Scale: 0.5, RotationDegrees: 0)
+        };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 2, delaySeconds: 0);
+
+        Assert.Contains("colorchannelmixer=rr=0.68:gg=0.68:bb=0.68,format=rgba,scale=iw*0.5:ih*0.5,setpts=PTS-STARTPTS[foot]", filter);
+        Assert.DoesNotContain("rotate", filter);
+        Assert.Contains("[fill][foot]overlay=x=(main_w-overlay_w)/2+0:y=(main_h-overlay_h)/2+0:format=rgb[footOnFill]", filter);
+    }
+
+    [Fact]
+    public void BuildOverlayFilter_KeyboardAligned_KeepsTheFootageSyncShift()
+    {
+        var options = new BatchRenderOptions
+        {
+            Width = 1920, Height = 1080, Fps = 30,
+            OverlayVideoLayout = OverlayVideoLayout.KeyboardAligned, OverlayVideoOffsetSeconds = 1.5,
+            OverlayVideoFit = new OverlayVideoFit(5, 2, 1.2, 0)
+        };
+
+        var filter = BatchRenderer.BuildOverlayFilter(options, overlayInput: 2, delaySeconds: 3);
+
+        Assert.Contains("scale=iw*1.2:ih*1.2,setpts=PTS-STARTPTS+4.5/TB[foot]", filter);
+        Assert.Contains(":format=rgb:enable='gte(t,4.5)'[footOnFill]", filter);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, 0, true)]
+    [InlineData(1, 0, 1, 0, false)]
+    [InlineData(0, -0.5, 1, 0, false)]
+    [InlineData(0, 0, 1.01, 0, false)]
+    [InlineData(0, 0, 1, 0.5, false)]
+    public void OverlayVideoFit_IsIdentity_OnlyWhenNothingMovesOrZooms(
+        double offsetX, double offsetY, double scale, double rotationDegrees, bool expected)
+    {
+        Assert.Equal(expected, new OverlayVideoFit(offsetX, offsetY, scale, rotationDegrees).IsIdentity);
+    }
+
     [Theory]
     [InlineData(1920, 1080, 614)]
     [InlineData(3840, 2160, 1228)]

@@ -7,5 +7,12 @@ public enum OverlayVideoLayout
     PictureInPicture,
 
     /// <summary>Full-frame footage behind the falling notes and keyboard (the notes' background becomes transparent and the footage is darkened so the notes stay readable).</summary>
-    FullFrame
+    FullFrame,
+
+    /// <summary>
+    /// The footage is the background and its own keyboard replaces the drawn one: the drawn
+    /// keyboard, keys and hands are left out and the notes land on the footage's keyboard. The
+    /// footage is moved behind the notes with <see cref="BatchRenderOptions.OverlayVideoFit"/>.
+    /// </summary>
+    KeyboardAligned
 }

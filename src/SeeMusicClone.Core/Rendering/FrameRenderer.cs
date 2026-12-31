@@ -79,6 +79,12 @@ public sealed class FrameRenderer : IDisposable
     public bool TransparentBackground { get; set; }
 
     /// <summary>
+    /// Draw the keyboard (keys, labels, LED strip, hit line and virtual hands). Off leaves the
+    /// bottom area empty so a keyboard-aligned source video can show its own keyboard there.
+    /// </summary>
+    public bool ShowKeyboard { get; set; } = true;
+
+    /// <summary>
     /// Optional background pictures behind the falling notes, dimmed for readability. With several,
     /// each shows for <see cref="BackgroundSlideSeconds"/> and cross-fades into the next.
     /// </summary>
@@ -287,60 +293,63 @@ public sealed class FrameRenderer : IDisposable
             if (ShowEffects)
                 DrawHitEffects(canvas, notes, timeSeconds, keyByNote, activeKeyStates, (float)fallAreaHeight, whiteKeyWidth);
 
-            // Keyboard: white keys first, then black keys on top.
-            double keyboardTop = fallAreaHeight;
-            using var labelPaint = NoteLabelStyle != NoteLabelStyle.None
-                ? new SKPaint { IsAntialias = true, Color = LabelColor, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
-                : null;
-
-            paint.Color = new SKColor(12, 12, 16);
-            canvas.DrawRect(new SKRect(0, (float)keyboardTop, Width, Height), paint);
-
-            foreach (var key in keys.Where(k => !k.IsBlack))
+            if (ShowKeyboard)
             {
-                activeKeyStates.TryGetValue(key.NoteNumber, out var state);
-                var offset = GetPressOffset(state);
-                var keyTop = keyboardTop + offset;
-                DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width - 1, Height - keyTop, state, 6);
+                // Keyboard: white keys first, then black keys on top.
+                double keyboardTop = fallAreaHeight;
+                using var labelPaint = NoteLabelStyle != NoteLabelStyle.None
+                    ? new SKPaint { IsAntialias = true, Color = LabelColor, TextAlign = SKTextAlign.Center, Typeface = LabelTypeface }
+                    : null;
 
-                paint.Color = state == null ? WhiteKeyColor : Blend(WhiteKeyColor, GetNoteColor(state.IsRightHand), 0.52 * state.GlowAmount);
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
+                paint.Color = new SKColor(12, 12, 16);
+                canvas.DrawRect(new SKRect(0, (float)keyboardTop, Width, Height), paint);
 
-                paint.Color = new SKColor(180, 180, 180);
-                paint.Style = SKPaintStyle.Stroke;
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
-                paint.Style = SKPaintStyle.Fill;
-
-                if (labelPaint != null)
+                foreach (var key in keys.Where(k => !k.IsBlack))
                 {
-                    labelPaint.TextSize = (float)Math.Clamp(key.Width * 0.42, 8, 15);
-                    canvas.DrawText(
-                        PianoLayoutHelper.GetNoteLabel(key.NoteNumber, NoteLabelStyle),
-                        (float)(key.X + key.Width / 2),
-                        (float)Height - 10,
-                        labelPaint);
+                    activeKeyStates.TryGetValue(key.NoteNumber, out var state);
+                    var offset = GetPressOffset(state);
+                    var keyTop = keyboardTop + offset;
+                    DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width - 1, Height - keyTop, state, 6);
+
+                    paint.Color = state == null ? WhiteKeyColor : Blend(WhiteKeyColor, GetNoteColor(state.IsRightHand), 0.52 * state.GlowAmount);
+                    canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
+
+                    paint.Color = new SKColor(180, 180, 180);
+                    paint.Style = SKPaintStyle.Stroke;
+                    canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width - 1), (float)Height), paint);
+                    paint.Style = SKPaintStyle.Fill;
+
+                    if (labelPaint != null)
+                    {
+                        labelPaint.TextSize = (float)Math.Clamp(key.Width * 0.42, 8, 15);
+                        canvas.DrawText(
+                            PianoLayoutHelper.GetNoteLabel(key.NoteNumber, NoteLabelStyle),
+                            (float)(key.X + key.Width / 2),
+                            (float)Height - 10,
+                            labelPaint);
+                    }
                 }
+
+                foreach (var key in keys.Where(k => k.IsBlack))
+                {
+                    activeKeyStates.TryGetValue(key.NoteNumber, out var state);
+                    var offset = GetPressOffset(state);
+                    var keyTop = keyboardTop + offset;
+                    DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width, key.Height, state, 5);
+
+                    paint.Color = state == null ? BlackKeyColor : Blend(BlackKeyColor, GetNoteColor(state.IsRightHand), 0.72 * state.GlowAmount);
+                    canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width), (float)(keyTop + key.Height)), paint);
+                }
+
+                if (ShowLedStrip)
+                    DrawLedStrip(canvas, keys, activeKeyStates, (float)keyboardTop, whiteKeyWidth);
+
+                if (ShowEffects)
+                    DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
+
+                if (ShowHands)
+                    DrawVirtualHands(canvas, notes, timeSeconds, keyByNote, (float)keyboardTop, whiteKeyWidth);
             }
-
-            foreach (var key in keys.Where(k => k.IsBlack))
-            {
-                activeKeyStates.TryGetValue(key.NoteNumber, out var state);
-                var offset = GetPressOffset(state);
-                var keyTop = keyboardTop + offset;
-                DrawKeyGlow(canvas, paint, key.X, keyTop, key.Width, key.Height, state, 5);
-
-                paint.Color = state == null ? BlackKeyColor : Blend(BlackKeyColor, GetNoteColor(state.IsRightHand), 0.72 * state.GlowAmount);
-                canvas.DrawRect(new SKRect((float)key.X, (float)keyTop, (float)(key.X + key.Width), (float)(keyTop + key.Height)), paint);
-            }
-
-            if (ShowLedStrip)
-                DrawLedStrip(canvas, keys, activeKeyStates, (float)keyboardTop, whiteKeyWidth);
-
-            if (ShowEffects)
-                DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
-
-            if (ShowHands)
-                DrawVirtualHands(canvas, notes, timeSeconds, keyByNote, (float)keyboardTop, whiteKeyWidth);
         }
 
         if (Chords.Count > 0)

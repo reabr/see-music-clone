@@ -86,6 +86,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(DurationDisplay));
                 OnPropertyChanged(nameof(CanChangePlaybackSpeed));
                 OnPropertyChanged(nameof(CanShowSourceVideo));
+                OnPropertyChanged(nameof(CanFitSourceVideo));
                 OnPropertyChanged(nameof(CanPlayPianoSound));
                 OnPropertyChanged(nameof(CanChooseExportSound));
                 OnPropertyChanged(nameof(ClipPreviewText));
@@ -1044,20 +1045,103 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<SourceVideoLayoutOption> SourceVideoLayouts { get; } = new[]
     {
         new SourceVideoLayoutOption("Picture in picture (corner)", OverlayVideoLayout.PictureInPicture),
-        new SourceVideoLayoutOption("Full frame (behind the notes)", OverlayVideoLayout.FullFrame)
+        new SourceVideoLayoutOption("Full frame (behind the notes)", OverlayVideoLayout.FullFrame),
+        new SourceVideoLayoutOption("Keyboard aligned (fit the footage)", OverlayVideoLayout.KeyboardAligned)
     };
 
     private SourceVideoLayoutOption? _selectedSourceVideoLayout;
-    /// <summary>Where the source video sits in exports: a corner picture-in-picture, or the full frame behind the notes.</summary>
+    /// <summary>
+    /// Where the source video sits in exports: a corner picture-in-picture, the full frame behind
+    /// the notes, or keyboard aligned (the footage's own keyboard replaces the drawn one and the
+    /// fit controls line it up with the notes).
+    /// </summary>
     public SourceVideoLayoutOption SelectedSourceVideoLayout
     {
         get => _selectedSourceVideoLayout ??= SourceVideoLayouts[0];
         set
         {
             if (SetField(ref _selectedSourceVideoLayout, value ?? SourceVideoLayouts[0]))
+            {
+                OnPropertyChanged(nameof(CanFitSourceVideo));
                 SaveUserSettings();
+            }
         }
     }
+
+    /// <summary>The fit controls only apply to the keyboard-aligned layout.</summary>
+    public bool CanFitSourceVideo => CanShowSourceVideo && SelectedSourceVideoLayout.Layout == OverlayVideoLayout.KeyboardAligned;
+
+    private double _sourceVideoFitX;
+    /// <summary>Keyboard-aligned footage: moves the footage sideways, percent of the frame width (positive = right).</summary>
+    public double SourceVideoFitX
+    {
+        get => _sourceVideoFitX;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 1), -100.0, 100.0);
+            if (SetField(ref _sourceVideoFitX, clamped))
+            {
+                OnPropertyChanged(nameof(SourceVideoFitXString));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string SourceVideoFitXString => $"{SourceVideoFitX:+0.0;-0.0;0.0}%";
+
+    private double _sourceVideoFitY;
+    /// <summary>Keyboard-aligned footage: moves the footage up or down, percent of the frame height (positive = down).</summary>
+    public double SourceVideoFitY
+    {
+        get => _sourceVideoFitY;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 1), -100.0, 100.0);
+            if (SetField(ref _sourceVideoFitY, clamped))
+            {
+                OnPropertyChanged(nameof(SourceVideoFitYString));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string SourceVideoFitYString => $"{SourceVideoFitY:+0.0;-0.0;0.0}%";
+
+    private double _sourceVideoFitScale = 1;
+    /// <summary>Keyboard-aligned footage: zoom. 1 shows the footage covering the whole frame, 2 doubles it, 0.5 halves it.</summary>
+    public double SourceVideoFitScale
+    {
+        get => _sourceVideoFitScale;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 2), 0.25, 3.0);
+            if (SetField(ref _sourceVideoFitScale, clamped))
+            {
+                OnPropertyChanged(nameof(SourceVideoFitScaleString));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string SourceVideoFitScaleString => $"{SourceVideoFitScale:0.00}×";
+
+    private double _sourceVideoRotationDegrees;
+    /// <summary>Keyboard-aligned footage: rotation about the centre in degrees (positive turns the footage clockwise).</summary>
+    public double SourceVideoRotationDegrees
+    {
+        get => _sourceVideoRotationDegrees;
+        set
+        {
+            var clamped = Math.Clamp(Math.Round(value, 1), -45.0, 45.0);
+            if (SetField(ref _sourceVideoRotationDegrees, clamped))
+            {
+                OnPropertyChanged(nameof(SourceVideoRotationString));
+                SaveUserSettings();
+            }
+        }
+    }
+
+    public string SourceVideoRotationString => $"{SourceVideoRotationDegrees:+0.0;-0.0;0.0}°";
 
     private string? _soundFontPath;
     /// <summary>SoundFont chosen for piano sound, live and in exports. Null uses the built-in piano, if any.</summary>
@@ -1222,6 +1306,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand SaveLookPresetCommand { get; }
     public RelayCommand DeleteLookPresetCommand { get; }
     public RelayCommand ResetLookCommand { get; }
+    public RelayCommand ResetSourceVideoFitCommand { get; }
     public RelayCommand CheckForUpdatesCommand { get; }
 
     public event EventHandler? TimeAdvanced;
@@ -1284,6 +1369,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         SaveLookPresetCommand = new RelayCommand(_ => SaveLookPreset());
         DeleteLookPresetCommand = new RelayCommand(_ => DeleteLookPreset(), _ => HasSelectedLookPreset);
         ResetLookCommand = new RelayCommand(_ => ResetLook());
+        ResetSourceVideoFitCommand = new RelayCommand(_ => ResetSourceVideoFit());
         CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync());
         LoadLookPresets();
         LoadPracticeProgress();
@@ -2085,6 +2171,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             {
                 OnPropertyChanged(nameof(ExportButtonText));
                 OnPropertyChanged(nameof(CanShowSourceVideo));
+                OnPropertyChanged(nameof(CanFitSourceVideo));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -2258,7 +2345,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ? songToExport.SourceVideoPath
                 : null,
             OverlayVideoOffsetSeconds = SourceVideoOffsetSeconds,
-            OverlayVideoLayout = SelectedSourceVideoLayout.Layout
+            OverlayVideoLayout = SelectedSourceVideoLayout.Layout,
+            OverlayVideoFit = new OverlayVideoFit(SourceVideoFitX, SourceVideoFitY, SourceVideoFitScale, SourceVideoRotationDegrees)
         };
 
         clip = null;
@@ -3073,6 +3161,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         StatusText = "Look reset to the defaults.";
     }
 
+    private void ResetSourceVideoFit()
+    {
+        SourceVideoFitX = 0;
+        SourceVideoFitY = 0;
+        SourceVideoFitScale = 1;
+        SourceVideoRotationDegrees = 0;
+    }
+
     private void LoadUserSettings()
     {
         try
@@ -3136,6 +3232,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var savedSourceVideoLayout = SourceVideoLayouts.FirstOrDefault(o => o.DisplayName == settings?.SourceVideoLayout);
             if (savedSourceVideoLayout != null)
                 _selectedSourceVideoLayout = savedSourceVideoLayout;
+            if (settings?.SourceVideoFitX is { } savedFitX)
+                SourceVideoFitX = savedFitX;
+            if (settings?.SourceVideoFitY is { } savedFitY)
+                SourceVideoFitY = savedFitY;
+            if (settings?.SourceVideoFitScale is { } savedFitScale)
+                SourceVideoFitScale = savedFitScale;
+            if (settings?.SourceVideoRotationDegrees is { } savedRotation)
+                SourceVideoRotationDegrees = savedRotation;
 
             if (!string.IsNullOrWhiteSpace(settings?.SoundFontPath))
                 SoundFontPath = settings.SoundFontPath;
@@ -3232,6 +3336,10 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowSourceVideo = ShowSourceVideo,
                 SourceVideoOffsetSeconds = SourceVideoOffsetSeconds,
                 SourceVideoLayout = SelectedSourceVideoLayout.DisplayName,
+                SourceVideoFitX = SourceVideoFitX,
+                SourceVideoFitY = SourceVideoFitY,
+                SourceVideoFitScale = SourceVideoFitScale,
+                SourceVideoRotationDegrees = SourceVideoRotationDegrees,
                 PlayPianoSound = PlayPianoSound,
                 ExportSound = SelectedExportSound.DisplayName,
                 ExportHands = SelectedExportHands.DisplayName,
@@ -3338,6 +3446,14 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public double? SourceVideoOffsetSeconds { get; set; }
 
         public string? SourceVideoLayout { get; set; }
+
+        public double? SourceVideoFitX { get; set; }
+
+        public double? SourceVideoFitY { get; set; }
+
+        public double? SourceVideoFitScale { get; set; }
+
+        public double? SourceVideoRotationDegrees { get; set; }
 
         public bool? PlayPianoSound { get; set; }
 

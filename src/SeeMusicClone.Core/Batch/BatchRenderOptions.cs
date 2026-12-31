@@ -75,6 +75,12 @@ public sealed class BatchRenderOptions
     /// </summary>
     public OverlayVideoLayout OverlayVideoLayout { get; set; } = OverlayVideoLayout.PictureInPicture;
 
+    /// <summary>
+    /// How the footage is moved behind the notes in <see cref="OverlayVideoLayout.KeyboardAligned"/>
+    /// exports (position, scale, rotation). Ignored by the other layouts.
+    /// </summary>
+    public OverlayVideoFit OverlayVideoFit { get; set; } = OverlayVideoFit.Identity;
+
     /// <summary>Name the chord being played (and the next one) at the top of the video.</summary>
     public bool ShowChordNames { get; set; }
 

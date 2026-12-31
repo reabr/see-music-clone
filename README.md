@@ -58,7 +58,8 @@ YouTube-ready MP4 videos with sound.
 - Hardware video encoding (NVIDIA NVENC, Intel Quick Sync, AMD AMF) chosen automatically when the
   graphics card supports it, falling back to the CPU (x264) so an export never fails over the encoder
 - Songs opened from a video can show that video in the export: picture-in-picture in the
-  corner or full frame behind the falling notes
+  corner, full frame behind the falling notes, or keyboard aligned (the footage's own
+  keyboard replaces the drawn one, fitted with position, scale and rotation sliders)
 - Cancel any export; progress shows an estimate of the time left
 - Left/right hand colours follow the hands, not a fixed split at middle C
 - Video look: glowing notes, light bursts and sparks on key hits, gradient, picture or
@@ -334,8 +335,16 @@ title card; with full frame, a dark fill shows until the footage starts and the 
 footage frame is held after it ends. The `Footage sync` slider (from -10 s to +10 s)
 shifts the footage against the notes: a positive value shows the footage later (it starts
 that many seconds after the notes), a negative value shows it earlier (the first seconds
-of the footage are skipped). The layout and the slider value are remembered in the
-settings file.
+of the footage are skipped). `Keyboard aligned (fit the footage)` also puts the footage
+behind the notes, but leaves out the drawn keyboard, keys, hands and LED strip, so the
+piano in the footage shows where the notes land. Four footage sliders fit the footage to
+your piano: `Footage sideways` and `Footage up / down` (percent of the frame width and
+height; positive moves the footage right or down), `Footage scale` (1.00 covers the
+frame, 2.00 doubles it) and `Footage rotation` around the centre (positive turns the
+footage clockwise). Anything the footage no longer covers shows the dark fill, and
+`Reset fit` puts everything back. The layout, sync offset and fit values are remembered
+in the settings file. Automatic keyboard detection and keying (cutting the keyboard out
+of the footage) are not planned for now.
 
 For batch export, choose:
 

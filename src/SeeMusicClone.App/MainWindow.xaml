@@ -687,8 +687,63 @@
                                           SelectedItem="{Binding SelectedSourceVideoLayout}"
                                           DisplayMemberPath="DisplayName"
                                           IsEnabled="{Binding CanShowSourceVideo}"
-                                          Width="210"
-                                          ToolTip="Where the source video sits in the export: picture in picture in the top-right corner, or full frame behind the falling notes (the footage is darkened so the notes stay readable)"/>
+                                          Width="230"
+                                          ToolTip="Where the source video sits in the export: picture in picture in the top-right corner, full frame behind the falling notes (the footage is darkened so the notes stay readable), or keyboard aligned (the footage's own keyboard replaces the drawn one; line it up with the Footage fit sliders)"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage sideways" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="-100" Maximum="100" Width="130"
+                                        Value="{Binding SourceVideoFitX}"
+                                        SmallChange="0.5" LargeChange="5"
+                                        IsEnabled="{Binding CanFitSourceVideo}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Keyboard aligned only: moves the footage left or right as a percentage of the frame width (positive = right) so its keys line up with the falling notes"/>
+                                <Border Style="{StaticResource ValueBadge}" MinWidth="64">
+                                    <TextBlock Text="{Binding SourceVideoFitXString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage up / down" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="-100" Maximum="100" Width="130"
+                                        Value="{Binding SourceVideoFitY}"
+                                        SmallChange="0.5" LargeChange="5"
+                                        IsEnabled="{Binding CanFitSourceVideo}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Keyboard aligned only: moves the footage up or down as a percentage of the frame height (positive = down) so its keyboard sits where the notes land"/>
+                                <Border Style="{StaticResource ValueBadge}" MinWidth="64">
+                                    <TextBlock Text="{Binding SourceVideoFitYString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage scale" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="0.25" Maximum="3" Width="130"
+                                        Value="{Binding SourceVideoFitScale}"
+                                        SmallChange="0.01" LargeChange="0.1"
+                                        IsEnabled="{Binding CanFitSourceVideo}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Keyboard aligned only: zooms the footage so its keys are as wide as the falling notes (1.00 covers the whole frame)"/>
+                                <Border Style="{StaticResource ValueBadge}" MinWidth="64">
+                                    <TextBlock Text="{Binding SourceVideoFitScaleString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Footage rotation" Style="{StaticResource FieldLabel}"/>
+                                <Slider Minimum="-45" Maximum="45" Width="130"
+                                        Value="{Binding SourceVideoRotationDegrees}"
+                                        SmallChange="0.5" LargeChange="5"
+                                        IsEnabled="{Binding CanFitSourceVideo}"
+                                        Margin="0,0,8,0"
+                                        ToolTip="Keyboard aligned only: turns the footage about its centre in degrees (positive = clockwise) to level a tilted keyboard"/>
+                                <Border Style="{StaticResource ValueBadge}" MinWidth="64">
+                                    <TextBlock Text="{Binding SourceVideoRotationString}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <Button Content="Reset fit"
+                                        Command="{Binding ResetSourceVideoFitCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        IsEnabled="{Binding CanFitSourceVideo}"
+                                        ToolTip="Puts the footage back to its unfitted position: no move, scale 1.00, no rotation"/>
                             </StackPanel>
                         </WrapPanel>
                     </TabItem>

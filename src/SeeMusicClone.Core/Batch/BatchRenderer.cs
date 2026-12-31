@@ -1,6 +1,7 @@
 using SeeMusicClone.Core.Analysis;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using SkiaSharp;
 using SeeMusicClone.Core.Audio;
 using SeeMusicClone.Core.Midi;
@@ -360,10 +361,15 @@ public sealed class BatchRenderer
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),
-            // Full-frame footage replaces the background: the frames leave it transparent for ffmpeg's overlay.
+            // Full-frame and keyboard-aligned footage replace the background: the frames leave it
+            // transparent for ffmpeg's overlay. Keyboard-aligned also leaves out the drawn keyboard
+            // so the footage's own keyboard shows where the notes land.
             TransparentBackground =
-                options.OverlayVideoLayout == OverlayVideoLayout.FullFrame &&
-                !string.IsNullOrWhiteSpace(options.OverlayVideoPath),
+                !string.IsNullOrWhiteSpace(options.OverlayVideoPath) &&
+                options.OverlayVideoLayout is OverlayVideoLayout.FullFrame or OverlayVideoLayout.KeyboardAligned,
+            ShowKeyboard = !(
+                !string.IsNullOrWhiteSpace(options.OverlayVideoPath) &&
+                options.OverlayVideoLayout == OverlayVideoLayout.KeyboardAligned),
             WatermarkText = options.WatermarkText,
             Chords = options.ShowChordNames ? ChordDetector.Detect(song.Notes) : Array.Empty<ChordSpan>(),
             Difficulty = options.ShowDifficulty ? DifficultyRating.Compute(song.Notes) : null
@@ -684,13 +690,19 @@ public sealed class BatchRenderer
 
     private static string Fmt(double seconds) => seconds.ToString("0.###", CultureInfo.InvariantCulture);
 
+    // Signed value for an ffmpeg expression: "+192", "-54" or "+0".
+    private static string FmtSigned(double value) => value.ToString("+0.###;-0.###;+0", CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Places the source video in the exported video. Picture-in-picture
     /// (<see cref="OverlayVideoLayout.PictureInPicture"/>, the default) puts it in the top-right
     /// corner above the falling notes: about a third of the width in landscape, half in portrait
     /// (Shorts), with a thin light border. <see cref="OverlayVideoLayout.FullFrame"/> shows the
     /// footage behind the notes instead (their frames are rendered with a transparent background,
-    /// see <see cref="FrameRenderer.TransparentBackground"/>).
+    /// see <see cref="FrameRenderer.TransparentBackground"/>). <see cref="OverlayVideoLayout.KeyboardAligned"/>
+    /// does the same but leaves out the drawn keyboard so the footage's own keyboard shows where the
+    /// notes land; <see cref="BatchRenderOptions.OverlayVideoFit"/> turns, scales and moves the
+    /// footage to line it up.
     /// <see cref="BatchRenderOptions.OverlayVideoOffsetSeconds"/> shifts the footage against the notes:
     /// a positive shift shows it later, a negative shift earlier (its head is skipped).
     /// </summary>
@@ -698,7 +710,9 @@ public sealed class BatchRenderer
     {
         double shiftSeconds = delaySeconds + options.OverlayVideoOffsetSeconds;
         if (options.OverlayVideoLayout == OverlayVideoLayout.FullFrame)
-            return BuildFullFrameOverlayFilter(options, overlayInput, shiftSeconds);
+            return BuildFootageBehindNotesFilter(options, overlayInput, shiftSeconds, fit: null);
+        if (options.OverlayVideoLayout == OverlayVideoLayout.KeyboardAligned)
+            return BuildFootageBehindNotesFilter(options, overlayInput, shiftSeconds, options.OverlayVideoFit);
 
         var (pipWidth, margin, border) = GetOverlayLayout(options.Width, options.Height);
         var shift = Math.Abs(shiftSeconds).ToString("0.###", CultureInfo.InvariantCulture);
@@ -724,13 +738,16 @@ public sealed class BatchRenderer
     private const string FullFrameFill = "0x121019";
 
     /// <summary>
-    /// Full-frame layout: the footage is scaled and cropped to cover the whole frame, darkened, and
-    /// put behind the notes. The notes' frames arrive with a transparent background (premultiplied
-    /// alpha), so they are overlaid on the footage. Before the footage starts (positive shift,
-    /// title-card delay) a dark fill shows; after it ends its last frame is held to the end of the
-    /// video (the overlay repeats the last frame of its secondary input).
+    /// Full-frame and keyboard-aligned layouts: the footage is scaled and cropped to cover the
+    /// whole frame, darkened, and put behind the notes. The notes' frames arrive with a transparent
+    /// background (premultiplied alpha), so they are overlaid on the footage. Before the footage
+    /// starts (positive shift, title-card delay) a dark fill shows; after it ends its last frame is
+    /// held to the end of the video (the overlay repeats the last frame of its secondary input).
+    /// With a <paramref name="fit"/> the footage is turned, scaled and moved behind the notes: the
+    /// spots it no longer covers show the fill.
     /// </summary>
-    private static string BuildFullFrameOverlayFilter(BatchRenderOptions options, int overlayInput, double shiftSeconds)
+    private static string BuildFootageBehindNotesFilter(
+        BatchRenderOptions options, int overlayInput, double shiftSeconds, OverlayVideoFit? fit)
     {
         var size = $"{options.Width}x{options.Height}";
         var fps = options.Fps.ToString(CultureInfo.InvariantCulture);
@@ -755,15 +772,44 @@ public sealed class BatchRenderer
             timing = "setpts=PTS-STARTPTS";
         }
 
-        var footage =
-            $"[{overlayInput}:v]scale={size}:force_original_aspect_ratio=increase,crop={options.Width}:{options.Height},fps={fps}," +
-            $"colorchannelmixer={FullFrameDim},{timing}[foot]";
+        var footage = new StringBuilder();
+        footage.Append($"[{overlayInput}:v]scale={size}:force_original_aspect_ratio=increase,crop={options.Width}:{options.Height},fps={fps}," +
+                       $"colorchannelmixer={FullFrameDim}");
+
+        var placement = "0:0";
+        if (fit is { } f && !f.IsIdentity)
+        {
+            bool rotate = Math.Abs(f.RotationDegrees) > 1e-9;
+            bool zoom = Math.Abs(f.Scale - 1) > 1e-9;
+            if (rotate || zoom)
+                // RGBA so the frame can grow past the canvas (or shrink inside it) with transparent
+                // corners instead of opaque ones; the overlay's format=rgb converts it back.
+                footage.Append(",format=rgba");
+            if (rotate)
+            {
+                // Turn about the centre; the frame grows to the rotated bounding box.
+                var angle = (f.RotationDegrees * Math.PI / 180.0).ToString("0.######", CultureInfo.InvariantCulture);
+                footage.Append($",rotate={angle}:ow=rotw({angle}):oh=roth({angle}):fillcolor=none");
+            }
+            if (zoom)
+            {
+                var scale = f.Scale.ToString("0.####", CultureInfo.InvariantCulture);
+                footage.Append($",scale=iw*{scale}:ih*{scale}");
+            }
+
+            // Centre the footage on the frame, then move it by the offsets (percent -> pixels).
+            var dx = f.OffsetXPercent / 100.0 * options.Width;
+            var dy = f.OffsetYPercent / 100.0 * options.Height;
+            placement = $"x=(main_w-overlay_w)/2{FmtSigned(dx)}:y=(main_h-overlay_h)/2{FmtSigned(dy)}";
+        }
+
+        footage.Append($",{timing}[foot]");
 
         // The RGB overlay keeps the footage's colour range; without it the round trip through the
         // notes' RGB frames would wash it out.
         return footage +
                $";color=c={FullFrameFill}:s={size}:r={fps}[fill]" +
-               $";[fill][foot]overlay=0:0:format=rgb{enable}[footOnFill]" +
+               $";[fill][foot]overlay={placement}:format=rgb{enable}[footOnFill]" +
                $";[footOnFill]format=yuv420p,setparams=range=tv[bg]" +
                $";[0:v]setparams=alpha_mode=premultiplied[notes]" +
                $";[bg][notes]overlay=0:0:format=rgb:alpha=premultiplied:shortest=1[outv]";

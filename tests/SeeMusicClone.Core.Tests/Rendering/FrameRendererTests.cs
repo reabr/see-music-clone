@@ -392,6 +392,31 @@ public sealed class FrameRendererTests
         Assert.Equal(255, AlphaAt(pixels, 640, 2, 2));
     }
 
+    [Fact]
+    public void RenderFrame_WithoutKeyboard_LeavesTheKeyboardAreaEmptyForTheFootage()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right }
+        };
+        using var renderer = new FrameRenderer(640, 360)
+        {
+            ShowEffects = false,
+            ShowNoteLabels = false,
+            ShowHands = true,
+            ShowLedStrip = true,
+            ShowKeyboard = false,
+            TransparentBackground = true
+        };
+
+        var pixels = renderer.RenderFrame(notes, timeSeconds: 0.4);
+
+        Assert.True(CountOpaquePixels(pixels, 640, 250) > 0, "the falling note should stay opaque");
+        Assert.Equal(0, AlphaAt(pixels, 640, 30, 352)); // no key at the bottom left
+        Assert.Equal(0, AlphaAt(pixels, 640, 320, 352)); // nor in the middle (no keyboard, hands or LED strip)
+        Assert.Equal(0, AlphaAt(pixels, 640, 2, 2)); // the background still stays transparent
+    }
+
     private static int AlphaAt(byte[] frame, int width, int x, int y) => frame[(y * width + x) * 4 + 3];
 
     private static int CountOpaquePixels(byte[] frame, int width, int row)
