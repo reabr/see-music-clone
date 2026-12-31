@@ -198,6 +198,14 @@ Under `Export`:
   in their hand colour and a play line across the bar, exactly as in the live view. The
   panel takes a little under half the width in landscape frames and nearly the full width
   at the top of portrait (Shorts) frames; the difficulty badge moves below it.
+- `Preset` / `Preset name` / `Save preset` / `Delete` / `Reset look` - save the current look
+  under a name and bring it back later. A preset holds the hand colours, key labels, finger
+  numbers, sheet-music toggles, effects, fit keys to song, chord names, difficulty, the
+  background pictures and the watermark; export-only settings (title card, size, FPS,
+  encoder) are not part of it. Pick a preset in the list to apply it straight away; saving
+  under an existing name replaces that preset. Presets are kept in
+  `%LOCALAPPDATA%\SeeMusicClone\look-presets.json`. `Reset look` returns to the default look
+  (default colours, letter labels, effects on, no background or watermark).
 
 These settings are remembered and also used by `Batch Render`, together with your hand colours.
 

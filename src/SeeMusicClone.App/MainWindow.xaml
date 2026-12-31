@@ -444,6 +444,38 @@
                     <TabItem Header="Look">
                         <WrapPanel>
                             <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Preset" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox ItemsSource="{Binding LookPresets}"
+                                          SelectedItem="{Binding SelectedLookPreset}"
+                                          DisplayMemberPath="Name"
+                                          Width="150"
+                                          ToolTip="Saved looks: pick one to apply its hand colours, key labels, toggles, background and watermark (live and in exports)"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <TextBlock Text="Preset name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="150"
+                                         VerticalContentAlignment="Center"
+                                         ToolTip="Name to save the current look under. Saving with an existing name replaces that preset."/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <Button Content="Save preset"
+                                        Command="{Binding SaveLookPresetCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        Margin="0,0,6,0"
+                                        ToolTip="Save the current colours, labels, toggles, background and watermark as a look preset"/>
+                                <Button Content="Delete"
+                                        Command="{Binding DeleteLookPresetCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Delete the preset selected above"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
+                                <Button Content="Reset look"
+                                        Command="{Binding ResetLookCommand}"
+                                        Style="{StaticResource QuietButton}"
+                                        ToolTip="Back to the default look: default colours, letter labels, effects on, no background or watermark"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Field}">
                                 <TextBlock Text="Left hand" Style="{StaticResource FieldLabel}"/>
                                 <Button Command="{Binding PickLeftHandColorCommand}"
                                         Style="{StaticResource QuietButton}"

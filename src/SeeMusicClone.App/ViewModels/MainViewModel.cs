@@ -22,6 +22,7 @@ using SeeMusicClone.Core.Models;
 using SeeMusicClone.Core.Notation;
 using SeeMusicClone.Core.Playback;
 using SeeMusicClone.Core.Practice;
+using SeeMusicClone.Core.Presets;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
 using SeeMusicClone.Core.Updates;
@@ -359,6 +360,38 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public Brush RightHandColorBrush => CreateBrush(RightHandColor);
     public string RightHandColorHex => ToHex(RightHandColor);
+
+    /// <summary>Saved looks (colours, labels, toggles, background, watermark), loaded from the settings folder.</summary>
+    public ObservableCollection<LookPreset> LookPresets { get; } = new();
+
+    private LookPreset? _selectedLookPreset;
+    /// <summary>The preset picked in the Look tab; picking one applies it at once.</summary>
+    public LookPreset? SelectedLookPreset
+    {
+        get => _selectedLookPreset;
+        set
+        {
+            if (!SetField(ref _selectedLookPreset, value))
+                return;
+
+            OnPropertyChanged(nameof(HasSelectedLookPreset));
+            if (value != null)
+            {
+                PresetName = value.Name;
+                ApplyLookPreset(value);
+            }
+        }
+    }
+
+    public bool HasSelectedLookPreset => SelectedLookPreset != null;
+
+    private string _presetName = string.Empty;
+    /// <summary>Name the current look is saved under (replaces a preset with the same name).</summary>
+    public string PresetName
+    {
+        get => _presetName;
+        set => SetField(ref _presetName, value ?? string.Empty);
+    }
 
     private double _pitchToleranceCents = 35;
     public double PitchToleranceCents
@@ -992,6 +1025,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand TransposeUpCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
+    public RelayCommand SaveLookPresetCommand { get; }
+    public RelayCommand DeleteLookPresetCommand { get; }
+    public RelayCommand ResetLookCommand { get; }
     public RelayCommand CheckForUpdatesCommand { get; }
 
     public event EventHandler? TimeAdvanced;
@@ -1051,7 +1087,11 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         TransposeUpCommand = new RelayCommand(_ => TransposeSong(1), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
+        SaveLookPresetCommand = new RelayCommand(_ => SaveLookPreset());
+        DeleteLookPresetCommand = new RelayCommand(_ => DeleteLookPreset(), _ => HasSelectedLookPreset);
+        ResetLookCommand = new RelayCommand(_ => ResetLook());
         CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync());
+        LoadLookPresets();
 
         RefreshAudioInputDevices();
         RefreshMidiKeyboardDevices();
@@ -2544,6 +2584,129 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             RightHandColor = selected;
         else
             LeftHandColor = selected;
+    }
+
+    /// <summary>Presets live next to the user settings: %LOCALAPPDATA%\SeeMusicClone\look-presets.json.</summary>
+    private static string GetLookPresetsPath()
+    {
+        return Path.Combine(Path.GetDirectoryName(GetUserSettingsPath())!, LookPresetStore.FileName);
+    }
+
+    private void LoadLookPresets()
+    {
+        LookPresets.Clear();
+        foreach (var preset in LookPresetStore.LoadFromFile(GetLookPresetsPath()))
+            LookPresets.Add(preset);
+    }
+
+    /// <summary>The current look as a preset under the given name.</summary>
+    private LookPreset CaptureLookPreset(string name) => new()
+    {
+        Name = name,
+        LeftHandColor = ToHex(LeftHandColor),
+        RightHandColor = ToHex(RightHandColor),
+        NoteLabelStyle = SelectedNoteLabelStyle.Style.ToString(),
+        ShowFingerNumbers = ShowFingerNumbers,
+        ShowSheetMusic = ShowSheetMusic,
+        ShowSheetMusicInVideo = ShowSheetMusicInVideo,
+        ShowEffects = ShowEffects,
+        FitKeyboardToSong = FitKeyboardToSong,
+        ShowChordNames = ShowChordNames,
+        ShowDifficulty = ShowDifficulty,
+        BackgroundImagePaths = BackgroundImagePaths.ToList(),
+        WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText
+    };
+
+    /// <summary>Puts a preset's colours, labels, toggles, background and watermark onto the live view and exports.</summary>
+    private void ApplyLookPreset(LookPreset preset)
+    {
+        if (TryParseColor(preset.LeftHandColor, out var left))
+            LeftHandColor = left;
+        if (TryParseColor(preset.RightHandColor, out var right))
+            RightHandColor = right;
+
+        SelectedNoteLabelStyle = NoteLabelOptions.FirstOrDefault(o => o.Style.ToString() == preset.NoteLabelStyle) ?? NoteLabelOptions[0];
+        ShowFingerNumbers = preset.ShowFingerNumbers;
+        ShowSheetMusic = preset.ShowSheetMusic;
+        ShowSheetMusicInVideo = preset.ShowSheetMusicInVideo;
+        ShowEffects = preset.ShowEffects;
+        FitKeyboardToSong = preset.FitKeyboardToSong;
+        ShowChordNames = preset.ShowChordNames;
+        ShowDifficulty = preset.ShowDifficulty;
+
+        // Background pictures removed from disk since the preset was saved are skipped.
+        BackgroundImagePaths = preset.BackgroundImagePaths.Where(File.Exists).ToArray();
+        WatermarkText = preset.WatermarkText ?? string.Empty;
+
+        int missing = preset.BackgroundImagePaths.Count - BackgroundImagePaths.Count;
+        StatusText = missing > 0
+            ? $"Look preset '{preset.Name}' applied ({missing} background picture{(missing == 1 ? " was" : "s were")} not found and skipped)."
+            : $"Look preset '{preset.Name}' applied.";
+    }
+
+    private void SaveLookPreset()
+    {
+        var name = LookPresetStore.NormalizeName(PresetName);
+        if (name == null)
+        {
+            StatusText = "Type a name for the look preset first.";
+            return;
+        }
+
+        bool replacing = LookPresetStore.Find(LookPresets, name) != null;
+        var updated = LookPresetStore.Upsert(LookPresets.ToList(), CaptureLookPreset(name));
+        if (!LookPresetStore.SaveToFile(GetLookPresetsPath(), updated))
+        {
+            StatusText = $"Could not save the look preset to {LookPresetStore.FileName}.";
+            return;
+        }
+
+        LookPresets.Clear();
+        foreach (var preset in updated)
+            LookPresets.Add(preset);
+        SelectedLookPreset = LookPresetStore.Find(LookPresets, name);
+        PresetName = name;
+        StatusText = replacing
+            ? $"Look preset '{name}' updated."
+            : $"Look preset '{name}' saved.";
+    }
+
+    private void DeleteLookPreset()
+    {
+        if (SelectedLookPreset is not { } selected)
+            return;
+
+        var updated = LookPresetStore.Remove(LookPresets.ToList(), selected.Name);
+        if (!LookPresetStore.SaveToFile(GetLookPresetsPath(), updated))
+        {
+            StatusText = $"Could not update {LookPresetStore.FileName}.";
+            return;
+        }
+
+        LookPresets.Clear();
+        foreach (var preset in updated)
+            LookPresets.Add(preset);
+        SelectedLookPreset = null;
+        PresetName = string.Empty;
+        StatusText = $"Look preset '{selected.Name}' deleted.";
+    }
+
+    /// <summary>Back to the starting look: default colours and toggles, letter labels, no background or watermark.</summary>
+    private void ResetLook()
+    {
+        LeftHandColor = ToColor(NoteColorPalette.DefaultLeftHandColor);
+        RightHandColor = ToColor(NoteColorPalette.DefaultRightHandColor);
+        SelectedNoteLabelStyle = NoteLabelOptions[0];
+        ShowFingerNumbers = false;
+        ShowSheetMusic = false;
+        ShowSheetMusicInVideo = false;
+        ShowEffects = true;
+        FitKeyboardToSong = true;
+        ShowChordNames = false;
+        ShowDifficulty = true;
+        BackgroundImagePaths = Array.Empty<string>();
+        WatermarkText = string.Empty;
+        StatusText = "Look reset to the defaults.";
     }
 
     private void LoadUserSettings()
