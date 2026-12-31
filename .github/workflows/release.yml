@@ -17,6 +17,13 @@ jobs:
     name: Publish win-x64
     runs-on: windows-latest
 
+    # Optional code signing: set the repository secrets SIGN_PFX_BASE64 (a base64 .pfx
+    # code-signing certificate including its private key) and SIGN_PFX_PASSWORD. Without
+    # them the signing steps are skipped and both executables stay unsigned.
+    env:
+      SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+      SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -56,6 +63,11 @@ jobs:
             if (-not (Test-Path "publish/$f")) { throw "Missing $f in publish output" }
           }
 
+      - name: Sign app exe
+        if: env.SIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: ./tools/sign-exe.ps1 -Path publish/SeeMusicClone.App.exe
+
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.zip"
@@ -78,6 +90,11 @@ jobs:
       - name: Name exe
         shell: pwsh
         run: Move-Item publish-single/SeeMusicClone.App.exe "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.exe"
+
+      - name: Sign single exe
+        if: env.SIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: ./tools/sign-exe.ps1 -Path "SeeMusicClone-${{ steps.version.outputs.version }}-win-x64.exe"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
