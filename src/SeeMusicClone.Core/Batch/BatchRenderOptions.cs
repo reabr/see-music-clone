@@ -89,6 +89,9 @@ public sealed class BatchRenderOptions
     /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
     public bool Perspective { get; set; }
 
+    /// <summary>Animated 2D hands: fingertips land on the keys of the notes being played.</summary>
+    public bool ShowHands { get; set; }
+
     /// <summary>
     /// Optional pictures behind the falling notes (cropped to fill, dimmed). Several share the song
     /// evenly, in order, with a cross-fade between them. Empty = dark gradient.

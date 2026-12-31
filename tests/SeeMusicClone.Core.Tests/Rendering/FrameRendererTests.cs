@@ -272,6 +272,84 @@ public sealed class FrameRendererTests
         Assert.Equal(1.0, PerspectiveView.ScaleAt(360 - 360 * 0.18, 360 - 360 * 0.18), 9);
     }
 
+    [Fact]
+    public void RenderFrame_WithVirtualHands_DrawsHandsAboveTheKeyboard()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 64, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 48, StartTimeSeconds = 0.0, DurationSeconds = 1.0, Hand = Hand.Left }
+        };
+
+        using var plain = new FrameRenderer(640, 360) { ShowEffects = false };
+        using var hands = new FrameRenderer(640, 360) { ShowEffects = false, ShowHands = true };
+
+        var without = plain.RenderFrame(notes, timeSeconds: 0.4);
+        var with = hands.RenderFrame(notes, timeSeconds: 0.4);
+
+        Assert.Equal(without.Length, with.Length);
+
+        // The keyboard starts at y = height - keyboardHeight: the hands sit just above that line.
+        double keyboardHeight = Math.Min(360 * 0.18, Math.Max(360 * 0.1, 640 / 52.0 * 6.5));
+        int keyboardTop = (int)Math.Round(360 - keyboardHeight);
+        int changed = 0;
+        int minY = int.MaxValue, maxY = int.MinValue;
+        for (int y = 0; y < 360; y++)
+        {
+            for (int x = 0; x < 640; x++)
+            {
+                int i = (y * 640 + x) * 4;
+                if (without[i] != with[i] || without[i + 1] != with[i + 1] || without[i + 2] != with[i + 2])
+                {
+                    changed++;
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+        }
+
+        Assert.True(changed > 300, $"the hands should paint above the keyboard (changed pixels: {changed})");
+        Assert.InRange(minY, keyboardTop - 120, keyboardTop);
+        // The fingertip glow spills a few pixels onto the top of the pressed key.
+        Assert.InRange(maxY, keyboardTop - 2, keyboardTop + 24);
+    }
+
+    [Fact]
+    public void RenderFrame_WithVirtualHands_IsDeterministicAcrossFrames()
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 60, StartTimeSeconds = 0.0, DurationSeconds = 0.6, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 62, StartTimeSeconds = 0.6, DurationSeconds = 0.6, Hand = Hand.Right }
+        };
+        using var renderer = new FrameRenderer(640, 360) { ShowEffects = false, ShowHands = true };
+
+        var first = renderer.RenderFrame(notes, timeSeconds: 0.3);
+        var second = renderer.RenderFrame(notes, timeSeconds: 0.3);
+        var later = renderer.RenderFrame(notes, timeSeconds: 0.7);
+
+        Assert.True(first.AsSpan().SequenceEqual(second), "the same frame should always render the same");
+        Assert.False(first.AsSpan().SequenceEqual(later), "the hands should move with time");
+    }
+
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1080, 1920)]
+    public void RenderFrame_WithVirtualHands_ReturnsFullFrameOfPixels(int width, int height)
+    {
+        var notes = new[]
+        {
+            new PianoNote { NoteNumber = 72, StartTimeSeconds = 0.0, DurationSeconds = 0.8, Hand = Hand.Right },
+            new PianoNote { NoteNumber = 52, StartTimeSeconds = 0.0, DurationSeconds = 0.8, Hand = Hand.Left }
+        };
+        using var renderer = new FrameRenderer(width, height) { ShowHands = true };
+
+        var pixels = renderer.RenderFrame(notes, timeSeconds: 0.5);
+
+        Assert.Equal(width * height * 4, pixels.Length);
+    }
+
     // Counts pixels of the right-hand colour (255,138,101) in a row of a BGRA frame.
     private static int CountNoteColourPixels(byte[] frame, int width, int row)
     {

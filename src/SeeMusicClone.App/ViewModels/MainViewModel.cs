@@ -714,6 +714,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool _showHands;
+    /// <summary>Animated 2D hands: fingertips land on the keys of the notes being played, live and in exports.</summary>
+    public bool ShowHands
+    {
+        get => _showHands;
+        set
+        {
+            if (SetField(ref _showHands, value))
+                SaveUserSettings();
+        }
+    }
+
     private bool _showFingerNumbers;
     /// <summary>Suggested finger numbers (1 = thumb ... 5 = little finger) on each falling note, live and in exports.</summary>
     public bool ShowFingerNumbers
@@ -1887,7 +1899,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SelectedParticleAmount.Amount,
                 ShowLedStrip,
                 SelectedNoteShape.Shape,
-                Perspective));
+                Perspective,
+                ShowHands));
         window.Owner = Application.Current.MainWindow;
         window.ShowDialog();
     }
@@ -2061,6 +2074,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             ShowLedStrip = ShowLedStrip,
             NoteShape = SelectedNoteShape.Shape,
             Perspective = Perspective,
+            ShowHands = ShowHands,
             BackgroundImagePaths = BackgroundImagePaths,
             WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
             // Transcribed songs keep their original audio (or the video's soundtrack) in the MP4.
@@ -2707,6 +2721,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowLedStrip = ShowLedStrip,
         NoteShape = SelectedNoteShape.Shape.ToString(),
         Perspective = Perspective,
+        ShowHands = ShowHands,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,
@@ -2732,6 +2747,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowLedStrip = preset.ShowLedStrip;
         SelectedNoteShape = NoteShapeOptions.FirstOrDefault(o => o.Shape.ToString() == preset.NoteShape) ?? NoteShapeOptions[0];
         Perspective = preset.Perspective;
+        ShowHands = preset.ShowHands;
         FitKeyboardToSong = preset.FitKeyboardToSong;
         ShowChordNames = preset.ShowChordNames;
         ShowDifficulty = preset.ShowDifficulty;
@@ -2808,6 +2824,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ShowLedStrip = false;
         SelectedNoteShape = NoteShapeOptions[0];
         Perspective = false;
+        ShowHands = false;
         FitKeyboardToSong = true;
         ShowChordNames = false;
         ShowDifficulty = true;
@@ -2896,6 +2913,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 SelectedNoteShape = NoteShapeOptions.First(o => o.Shape.ToString() == settings!.NoteShape);
             if (settings?.Perspective is { } savedPerspective)
                 Perspective = savedPerspective;
+            if (settings?.ShowHands is { } savedShowHands)
+                ShowHands = savedShowHands;
             if (settings?.ShowFingerNumbers is { } savedShowFingerNumbers)
                 ShowFingerNumbers = savedShowFingerNumbers;
             if (settings?.ShowSheetMusic is { } savedShowSheetMusic)
@@ -2978,6 +2997,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                 ShowLedStrip = ShowLedStrip,
                 NoteShape = SelectedNoteShape.Shape.ToString(),
                 Perspective = Perspective,
+                ShowHands = ShowHands,
                 FitKeyboardToSong = FitKeyboardToSong,
                 ChordNamesOnVideo = ShowChordNames,
                 ShowDifficulty = ShowDifficulty,
@@ -3099,6 +3119,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         public string? NoteShape { get; set; }
 
         public bool? Perspective { get; set; }
+
+        public bool? ShowHands { get; set; }
 
         public bool? FitKeyboardToSong { get; set; }
 

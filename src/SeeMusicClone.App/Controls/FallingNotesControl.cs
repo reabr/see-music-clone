@@ -91,6 +91,10 @@ public sealed class FallingNotesControl : FrameworkElement
         nameof(Perspective), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty ShowHandsProperty = DependencyProperty.Register(
+        nameof(ShowHands), typeof(bool), typeof(FallingNotesControl),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty ShowFingerNumbersProperty = DependencyProperty.Register(
         nameof(ShowFingerNumbers), typeof(bool), typeof(FallingNotesControl),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -143,6 +147,13 @@ public sealed class FallingNotesControl : FrameworkElement
     {
         get => (bool)GetValue(PerspectiveProperty);
         set => SetValue(PerspectiveProperty, value);
+    }
+
+    /// <summary>Animated 2D hands: fingertips that land on the keys of the notes being played.</summary>
+    public bool ShowHands
+    {
+        get => (bool)GetValue(ShowHandsProperty);
+        set => SetValue(ShowHandsProperty, value);
     }
 
     /// <summary>Draw the suggested finger (1 = thumb ... 5 = little finger) on each falling note.</summary>
@@ -483,7 +494,7 @@ public sealed class FallingNotesControl : FrameworkElement
         var keys = PianoLayout.Compute(width, height);
         var keyByNote = keys.ToDictionary(k => k.NoteNumber);
         var nextSameKeyStartTimes = NoteRenderStyle.BuildNextSameKeyStartTimes(Notes);
-        var fingerNumbers = ShowFingerNumbers ? _fingerNumbers ??= FingerAssigner.Assign(Notes) : null;
+        var fingerNumbers = ShowFingerNumbers || ShowHands ? _fingerNumbers ??= FingerAssigner.Assign(Notes) : null;
         double pixelsPerDip = fingerNumbers != null ? VisualTreeHelper.GetDpi(this).PixelsPerDip : 1.0;
         foreach (var note in Notes)
         {
@@ -567,6 +578,9 @@ public sealed class FallingNotesControl : FrameworkElement
 
         if (ShowLedStrip)
             DrawLedStrip(dc, keys, keyByNote, width, height);
+
+        if (ShowHands && fingerNumbers != null)
+            DrawVirtualHands(dc, keys, keyByNote, width, height, fingerNumbers);
 
         DrawWatermark(dc, width);
     }
@@ -876,6 +890,93 @@ public sealed class FallingNotesControl : FrameworkElement
         }
         geometry.Freeze();
         return geometry;
+    }
+
+    /// <summary>
+    /// The animated 2D hands (same geometry as the exported video): each finger is a rounded capsule
+    /// rising from the key it is on, with a lighter fingertip; a paler palm sits behind the fingers;
+    /// the fingertip glows while its note sounds.
+    /// </summary>
+    private void DrawVirtualHands(
+        DrawingContext dc,
+        List<KeyRect> keys,
+        Dictionary<int, KeyRect> keyByNote,
+        double width,
+        double height,
+        IReadOnlyDictionary<PianoNote, int> fingerNumbers)
+    {
+        double whiteKeyWidth = keys.Where(k => !k.IsBlack).Select(k => k.Width).DefaultIfEmpty(width / 52).Average();
+        var fingers = VirtualHands.FingersAt(Notes, CurrentTime, fingerNumbers);
+
+        foreach (bool right in new[] { false, true })
+        {
+            var color = right ? RightHandColor : LeftHandColor;
+            var tips = new List<(VirtualFinger Finger, double X, double BottomY, double Width, double TopY)>();
+            foreach (var finger in fingers.Where(f => f.IsRightHand == right).OrderBy(f => f.Finger))
+            {
+                if (!keyByNote.TryGetValue(finger.FromNote, out var fromKey))
+                    continue;
+
+                double fromX = fromKey.X + fromKey.Width / 2;
+                double toX = fromX;
+                if (finger.ToNote != finger.FromNote && keyByNote.TryGetValue(finger.ToNote, out var toKey))
+                    toX = toKey.X + toKey.Width / 2;
+
+                double x = fromX + (toX - fromX) * finger.Progress;
+                double fingerWidth = Math.Max(2, whiteKeyWidth * VirtualHands.FingerWidthInKeys);
+                double hover = whiteKeyWidth * VirtualHands.HoverInKeys;
+                double bottomY = height - (1 - finger.Press) * hover;
+                double length = whiteKeyWidth * VirtualHands.FingerLength(finger.Finger);
+                tips.Add((finger, x, bottomY, fingerWidth, bottomY - length));
+            }
+
+            if (tips.Count == 0)
+                continue;
+
+            // Palm behind the fingers: a wide rounded bar across the visible fingers.
+            if (tips.Count >= 2)
+            {
+                double left = tips.Min(t => t.X - t.Width / 2) - whiteKeyWidth * 0.15;
+                double rightEdge = tips.Max(t => t.X + t.Width / 2) + whiteKeyWidth * 0.15;
+                double palmHeight = whiteKeyWidth * VirtualHands.PalmHeightInKeys;
+                double palmTop = tips.Min(t => t.TopY) - palmHeight * 0.55;
+                byte palmAlpha = (byte)Math.Clamp(tips.Max(t => t.Finger.Alpha) * 80, 0, 255);
+                dc.DrawRoundedRectangle(
+                    new SolidColorBrush(Color.FromArgb(palmAlpha, color.R, color.G, color.B)),
+                    null,
+                    new Rect(left, palmTop, rightEdge - left, palmHeight),
+                    palmHeight * 0.45, palmHeight * 0.45);
+            }
+
+            foreach (var (finger, x, bottomY, fingerWidth, topY) in tips)
+            {
+                byte alpha = (byte)Math.Clamp((110 + 90 * finger.Press) * finger.Alpha, 0, 255);
+
+                if (finger.Press > 0)
+                {
+                    // Soft glow where the fingertip meets the pressed key.
+                    double radius = fingerWidth * 1.4;
+                    var glowBrush = new RadialGradientBrush(
+                        Color.FromArgb((byte)(150 * finger.Alpha * finger.Press), color.R, color.G, color.B),
+                        Color.FromArgb(0, color.R, color.G, color.B));
+                    dc.DrawEllipse(glowBrush, null, new Point(x, bottomY), radius, radius * 0.7);
+                }
+
+                dc.DrawRoundedRectangle(
+                    new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B)),
+                    null,
+                    new Rect(x - fingerWidth / 2, topY, fingerWidth, bottomY - topY),
+                    fingerWidth / 2, fingerWidth / 2);
+
+                // Lighter rounded fingertip.
+                var tipColor = LightenColor(color, 0.35);
+                dc.DrawEllipse(
+                    new SolidColorBrush(Color.FromArgb((byte)(alpha * 0.85), tipColor.R, tipColor.G, tipColor.B)),
+                    null,
+                    new Point(x, bottomY - fingerWidth / 2),
+                    fingerWidth / 2, fingerWidth / 2);
+            }
+        }
     }
 
     private void DrawWatermark(DrawingContext dc, double width)

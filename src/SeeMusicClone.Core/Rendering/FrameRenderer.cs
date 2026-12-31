@@ -62,6 +62,9 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>3D depth: notes fall down lanes that narrow towards a vanishing point above the keyboard.</summary>
     public bool Perspective { get; set; }
 
+    /// <summary>Animated 2D hands (fingertips on the keys of the notes being played), from <see cref="VirtualHands"/>.</summary>
+    public bool ShowHands { get; set; }
+
     /// <summary>Draw the live sheet-music panel (the measure being played) in the top-left corner.</summary>
     public bool ShowSheetMusic { get; set; }
 
@@ -122,6 +125,9 @@ public sealed class FrameRenderer : IDisposable
     // Score for the sheet-music overlay, built once for the note list it was built from.
     private SheetMusicScore? _sheetScore;
     private IReadOnlyList<PianoNote>? _sheetScoreNotes;
+    // Fingering for the virtual hands, assigned once for the note list it was assigned from.
+    private IReadOnlyDictionary<PianoNote, int>? _handFingerNumbers;
+    private IReadOnlyList<PianoNote>? _handFingerNotes;
     // Pictures decoded on first use and pre-cropped to the frame size; ones that failed are left out.
     private SKBitmap[]? _backgroundImages;
 
@@ -323,6 +329,9 @@ public sealed class FrameRenderer : IDisposable
 
             if (ShowEffects)
                 DrawHitLine(canvas, (float)keyboardTop, activeKeyStates.Count > 0);
+
+            if (ShowHands)
+                DrawVirtualHands(canvas, notes, timeSeconds, keyByNote, (float)keyboardTop, whiteKeyWidth);
         }
 
         if (Chords.Count > 0)
@@ -721,6 +730,94 @@ public sealed class FrameRenderer : IDisposable
             using var washPaint = new SKPaint { BlendMode = SKBlendMode.Plus, Shader = washShader };
             float halfWash = (float)(key.Width * 1.6);
             canvas.DrawRect(new SKRect(cx - halfWash, railTop - washHeight, cx + halfWash, railTop), washPaint);
+        }
+    }
+
+    /// <summary>
+    /// The animated 2D hands: each finger is a rounded capsule rising from the key it is on (the
+    /// tip touches the key while its note sounds) and each hand has a paler palm behind its fingers.
+    /// Left-hand fingers use the left-hand colour, right-hand fingers the right-hand colour.
+    /// </summary>
+    private void DrawVirtualHands(
+        SKCanvas canvas,
+        IReadOnlyList<PianoNote> notes,
+        double timeSeconds,
+        IReadOnlyDictionary<int, KeyRect> keyByNote,
+        float keyboardTop,
+        float whiteKeyWidth)
+    {
+        if (!ReferenceEquals(_handFingerNotes, notes))
+        {
+            _handFingerNumbers = FingerAssigner.Assign(notes);
+            _handFingerNotes = notes;
+        }
+
+        var fingers = VirtualHands.FingersAt(notes, timeSeconds, _handFingerNumbers!);
+        if (fingers.Count == 0)
+            return;
+
+        foreach (bool right in new[] { false, true })
+        {
+            var tips = new List<(VirtualFinger Finger, float X, float BottomY, float Width, float TopY)>();
+            foreach (var finger in fingers.Where(f => f.IsRightHand == right).OrderBy(f => f.Finger))
+            {
+                if (!keyByNote.TryGetValue(finger.FromNote, out var fromKey))
+                    continue;
+
+                float fromX = (float)(fromKey.X + fromKey.Width / 2);
+                float toX = fromX;
+                if (finger.ToNote != finger.FromNote && keyByNote.TryGetValue(finger.ToNote, out var toKey))
+                    toX = (float)(toKey.X + toKey.Width / 2);
+
+                float x = fromX + (toX - fromX) * (float)finger.Progress;
+                float width = Math.Max(2f, whiteKeyWidth * (float)VirtualHands.FingerWidthInKeys);
+                float hover = whiteKeyWidth * (float)VirtualHands.HoverInKeys;
+                float bottomY = keyboardTop - (1f - (float)finger.Press) * hover;
+                float length = whiteKeyWidth * (float)VirtualHands.FingerLength(finger.Finger);
+                tips.Add((finger, x, bottomY, width, bottomY - length));
+            }
+
+            if (tips.Count == 0)
+                continue;
+
+            var color = GetNoteColor(right);
+
+            // Palm behind the fingers: a wide rounded bar across the visible fingers.
+            if (tips.Count >= 2)
+            {
+                float left = tips.Min(t => t.X - t.Width / 2) - whiteKeyWidth * 0.15f;
+                float rightEdge = tips.Max(t => t.X + t.Width / 2) + whiteKeyWidth * 0.15f;
+                float palmHeight = whiteKeyWidth * (float)VirtualHands.PalmHeightInKeys;
+                float palmTop = tips.Min(t => t.TopY) - palmHeight * 0.55f;
+                byte palmAlpha = (byte)Math.Clamp(tips.Max(t => t.Finger.Alpha) * 80, 0, 255);
+                using var palm = new SKPaint { IsAntialias = true, Color = color.WithAlpha(palmAlpha) };
+                canvas.DrawRoundRect(new SKRect(left, palmTop, rightEdge, palmTop + palmHeight), palmHeight * 0.45f, palmHeight * 0.45f, palm);
+            }
+
+            foreach (var (finger, x, bottomY, width, topY) in tips)
+            {
+                byte alpha = (byte)Math.Clamp((110 + 90 * finger.Press) * finger.Alpha, 0, 255);
+
+                if (finger.Press > 0)
+                {
+                    // Soft glow where the fingertip meets the pressed key.
+                    float radius = width * 1.4f;
+                    using var glow = new SKPaint
+                    {
+                        IsAntialias = true,
+                        Color = color.WithAlpha((byte)(150 * finger.Alpha * finger.Press)),
+                        MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, width * 0.45f)
+                    };
+                    canvas.DrawOval(new SKRect(x - radius, bottomY - radius * 0.7f, x + radius, bottomY + radius * 0.7f), glow);
+                }
+
+                using (var body = new SKPaint { IsAntialias = true, Color = color.WithAlpha(alpha) })
+                    canvas.DrawRoundRect(new SKRect(x - width / 2, topY, x + width / 2, bottomY), width / 2, width / 2, body);
+
+                // Lighter rounded fingertip.
+                using var tip = new SKPaint { IsAntialias = true, Color = Lighten(color, 0.35).WithAlpha((byte)(alpha * 0.85f)) };
+                canvas.DrawOval(new SKRect(x - width / 2, bottomY - width, x + width / 2, bottomY), tip);
+            }
         }
     }
 

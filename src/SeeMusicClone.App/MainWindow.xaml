@@ -555,6 +555,10 @@
                                       IsChecked="{Binding Perspective}"
                                       Margin="0,4,20,4"
                                       ToolTip="Depth view: notes fall down lanes that narrow towards a vanishing point above the keyboard (the keyboard keeps its full width), live and in exports"/>
+                            <CheckBox Content="Hands"
+                                      IsChecked="{Binding ShowHands}"
+                                      Margin="0,4,20,4"
+                                      ToolTip="Animated 2D hands play along with the notes: each fingertip slides to its next key and touches the key while its note sounds (fingers from the same fingering as Finger numbers), live and in exports"/>
                             <CheckBox Content="Fit keys to song"
                                       IsChecked="{Binding FitKeyboardToSong}"
                                       Margin="0,4,20,4"
@@ -974,6 +978,7 @@
                                           ShowLedStrip="{Binding ShowLedStrip}"
                                           NoteShape="{Binding SelectedNoteShape.Shape}"
                                           Perspective="{Binding Perspective}"
+                                          ShowHands="{Binding ShowHands}"
                                           ShowFingerNumbers="{Binding ShowFingerNumbers}"
                                           GridSeconds="{Binding SelectedQuantizeGrid.Seconds}"
                                           BackgroundImagePath="{Binding BackgroundImagePath}"

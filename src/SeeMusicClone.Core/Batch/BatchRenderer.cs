@@ -356,6 +356,7 @@ public sealed class BatchRenderer
             ShowLedStrip = options.ShowLedStrip,
             NoteShape = options.NoteShape,
             Perspective = options.Perspective,
+            ShowHands = options.ShowHands,
             BackgroundImagePaths = options.BackgroundImagePaths,
             BackgroundSlideSeconds = BackgroundSlideshow.GetSlideSeconds(
                 song.DurationSeconds, options.BackgroundImagePaths.Count),

@@ -38,6 +38,7 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.False(preset.ShowLedStrip);
         Assert.Equal("Bar", preset.NoteShape);
         Assert.False(preset.Perspective);
+        Assert.False(preset.ShowHands);
         Assert.True(preset.FitKeyboardToSong);
         Assert.True(preset.ShowDifficulty);
         Assert.False(preset.ShowFingerNumbers);
@@ -133,6 +134,7 @@ public sealed class LookPresetStoreTests : IDisposable
             ShowLedStrip = true,
             NoteShape = "Crystal",
             Perspective = true,
+            ShowHands = true,
             FitKeyboardToSong = false,
             ShowChordNames = true,
             ShowDifficulty = false,
@@ -157,6 +159,7 @@ public sealed class LookPresetStoreTests : IDisposable
         Assert.Equal(preset.ShowLedStrip, back.ShowLedStrip);
         Assert.Equal(preset.NoteShape, back.NoteShape);
         Assert.Equal(preset.Perspective, back.Perspective);
+        Assert.Equal(preset.ShowHands, back.ShowHands);
         Assert.Equal(preset.FitKeyboardToSong, back.FitKeyboardToSong);
         Assert.Equal(preset.ShowChordNames, back.ShowChordNames);
         Assert.Equal(preset.ShowDifficulty, back.ShowDifficulty);

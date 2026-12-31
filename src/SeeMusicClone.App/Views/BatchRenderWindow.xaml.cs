@@ -122,6 +122,7 @@ public partial class BatchRenderWindow : Window
             ShowLedStrip = _look?.ShowLedStrip ?? false,
             NoteShape = _look?.NoteShape ?? SeeMusicClone.Core.Rendering.NoteBodyShape.Bar,
             Perspective = _look?.Perspective ?? false,
+            ShowHands = _look?.ShowHands ?? false,
             ShowFingerNumbers = _look?.ShowFingerNumbers ?? false,
             FitKeyboardToNotes = _look?.FitKeyboardToNotes ?? true,
             ShowChordNames = _look?.ShowChordNames ?? false,
@@ -213,4 +214,5 @@ public sealed record BatchLook(
     SeeMusicClone.Core.Rendering.ParticleDensity ParticleAmount = SeeMusicClone.Core.Rendering.ParticleDensity.Normal,
     bool ShowLedStrip = false,
     SeeMusicClone.Core.Rendering.NoteBodyShape NoteShape = SeeMusicClone.Core.Rendering.NoteBodyShape.Bar,
-    bool Perspective = false);
+    bool Perspective = false,
+    bool ShowHands = false);

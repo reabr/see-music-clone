@@ -195,6 +195,12 @@ Under `Export`:
   towards a vanishing point above the keyboard (the keyboard edge keeps its full width), so
   notes high in the frame are slimmer and lean towards the centre. Works with every note shape.
   In the live view the note editor still uses the flat note positions for clicking and dragging.
+- `Hands` (off by default) - animated 2D hands play along with the notes: each finger of each
+  hand is a rounded capsule rising from its key, the fingertip slides to its next key during
+  the short travel before that note and presses the key (with a small glow) while the note
+  sounds. The fingers follow the same fingering as `Finger numbers` (`FingerAssigner`): a
+  finger fades in above its first key and fades out after its last note. Left-hand fingers use
+  the left-hand colour, right-hand fingers the right-hand colour. Live and in exports.
 - `Background` - pictures behind the falling notes, cropped to fill and dimmed so the notes
   stay readable. Pick several (Ctrl/Shift in the file dialog) for a slideshow: the export
   shows them in file-name order, each for an equal part of the song, with a 1.5 s fade
@@ -216,7 +222,7 @@ Under `Export`:
 - `Preset` / `Preset name` / `Save preset` / `Delete` / `Reset look` - save the current look
   under a name and bring it back later. A preset holds the hand colours, key labels, finger
   numbers, sheet-music toggles, effects, particle style and amount, LED strip, note shape,
-  3D perspective, fit keys to song, chord names, difficulty, the
+  3D perspective, hands, fit keys to song, chord names, difficulty, the
   background pictures and the watermark; export-only settings (title card, size, FPS,
   encoder) are not part of it. Pick a preset in the list to apply it straight away; saving
   under an existing name replaces that preset. Presets are kept in

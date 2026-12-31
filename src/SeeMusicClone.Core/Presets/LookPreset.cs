@@ -45,6 +45,9 @@ public sealed class LookPreset
     /// <summary>3D depth: lanes narrow towards a vanishing point above the keyboard.</summary>
     public bool Perspective { get; set; }
 
+    /// <summary>Animated 2D hands: fingertips land on the keys of the notes being played.</summary>
+    public bool ShowHands { get; set; }
+
     public bool FitKeyboardToSong { get; set; } = true;
 
     public bool ShowChordNames { get; set; }
@@ -71,6 +74,7 @@ public sealed class LookPreset
         ShowLedStrip = ShowLedStrip,
         NoteShape = NoteShape,
         Perspective = Perspective,
+        ShowHands = ShowHands,
         FitKeyboardToSong = FitKeyboardToSong,
         ShowChordNames = ShowChordNames,
         ShowDifficulty = ShowDifficulty,
