@@ -66,6 +66,8 @@ YouTube-ready MP4 videos with sound.
 - Sheet music import: open MusicXML (`.musicxml`, `.mxl`) directly, or a picture/PDF of
   printed sheet music through Audiveris (installed separately)
 - Batch render every MIDI file in a folder
+- Check for updates: the `Updates` button asks GitHub for the latest release and offers to open its
+  download page, or says you are already on the newest version
 - Shared layout logic between the live WPF view and the headless video renderer
 
 ## Requirements
@@ -120,6 +122,9 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
    recording, source video and synthesized piano are trimmed to the same section.
    Click `Cancel Export` to stop; the unfinished file is deleted.
 10. Click `Batch Render` to export every MIDI file in a folder.
+11. Click `Updates` to check GitHub for a newer release. It only asks when you click; if a newer
+    version exists it offers to open the release page in your browser. Nothing is downloaded or
+    installed automatically.
 
 Settings such as colors, export resolution, fps, quality, SoundFont, and the Audiveris
 location are remembered in `%LOCALAPPDATA%\SeeMusicClone\settings.json`.

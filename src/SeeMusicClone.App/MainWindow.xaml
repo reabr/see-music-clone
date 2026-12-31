@@ -325,6 +325,11 @@
                                 Style="{StaticResource QuietButton}"
                                 ToolTip="Render a whole folder of MIDI files to videos"
                                 Margin="0,4,8,4"/>
+                        <Button Content="Updates"
+                                Command="{Binding CheckForUpdatesCommand}"
+                                Style="{StaticResource QuietButton}"
+                                ToolTip="Check GitHub for a newer release (uses the internet)"
+                                Margin="0,4,8,4"/>
                         <Button Content="{Binding ExportButtonText}"
                                 Command="{Binding ExportCurrentCommand}"
                                 Style="{StaticResource PrimaryButton}"

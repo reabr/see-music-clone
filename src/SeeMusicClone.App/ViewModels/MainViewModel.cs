@@ -1,6 +1,9 @@
 using System.IO;
+using System.Net.Http;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -21,6 +24,7 @@ using SeeMusicClone.Core.Playback;
 using SeeMusicClone.Core.Practice;
 using SeeMusicClone.Core.Rendering;
 using SeeMusicClone.Core.Scoring;
+using SeeMusicClone.Core.Updates;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using Application = System.Windows.Application;
@@ -39,6 +43,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly AudioNoteDetector _audioNoteDetector = new();
     private readonly MidiKeyboardListener _midiKeyboardListener = new();
     private readonly HashSet<int> _pressedMidiNotes = new();
+    // One shared client for the manual Updates check; short timeout so the button never hangs.
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly PlaybackScoreTracker _scoreTracker = new();
     private readonly PracticeLoop _practiceLoop = new();
     private readonly List<PianoNote> _waitingNotes = new();
@@ -974,6 +980,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public RelayCommand TransposeUpCommand { get; }
     public RelayCommand PickLeftHandColorCommand { get; }
     public RelayCommand PickRightHandColorCommand { get; }
+    public RelayCommand CheckForUpdatesCommand { get; }
 
     public event EventHandler? TimeAdvanced;
 
@@ -1032,6 +1039,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         TransposeUpCommand = new RelayCommand(_ => TransposeSong(1), _ => Song is { Notes.Count: > 0 } && !IsAnalyzingAudio);
         PickLeftHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: false));
         PickRightHandColorCommand = new RelayCommand(_ => PickHandColor(isRightHand: true));
+        CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync());
 
         RefreshAudioInputDevices();
         RefreshMidiKeyboardDevices();
@@ -2092,6 +2100,55 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             SuppressOvertones = CleanUpPianoNotes
         };
         return piano;
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        var current = CurrentAppVersion();
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, UpdateChecker.ReleasesApiUrl);
+            request.Headers.UserAgent.ParseAdd("SeeMusicClone");
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await UpdateHttp.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                MessageBox.Show(
+                    $"GitHub answered {(int)response.StatusCode}. Check your connection and try again.",
+                    "Check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var json = await response.Content.ReadAsStringAsync();
+            var result = UpdateChecker.Evaluate(current, json);
+            if (result.Status == UpdateStatus.Available && result.ReleaseUrl is not null)
+            {
+                var answer = MessageBox.Show(
+                    $"{result.Message}\n\nOpen the release page to download it?",
+                    "Check for updates", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(result.ReleaseUrl) { UseShellExecute = true });
+                }
+                return;
+            }
+            MessageBox.Show(
+                result.Message, "Check for updates", MessageBoxButton.OK,
+                result.Status == UpdateStatus.UpToDate ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            MessageBox.Show(
+                $"Could not check for updates. Check your connection and try again.\n\n{ex.Message}",
+                "Check for updates", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string CurrentAppVersion()
+    {
+        var assembly = typeof(MainViewModel).Assembly;
+        return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+               ?? assembly.GetName().Version?.ToString(3)
+               ?? "0.0.0";
     }
 
     public void Dispose()
