@@ -877,6 +877,13 @@
                                         <TextBlock Text="{Binding ScoreDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
                                     </Border>
                                 </StackPanel>
+                                <StackPanel Style="{StaticResource Field}">
+                                    <TextBlock Text="Progress" Style="{StaticResource FieldLabel}"/>
+                                    <Border Style="{StaticResource ValueBadge}" MinWidth="150"
+                                            ToolTip="Practice history for this song: the best finished run (accuracy, notes hit of notes judged) and how many runs were played">
+                                        <TextBlock Text="{Binding PracticeBestDisplay}" HorizontalAlignment="Center" FontFamily="Consolas"/>
+                                    </Border>
+                                </StackPanel>
                             </WrapPanel>
                         </StackPanel>
                     </TabItem>

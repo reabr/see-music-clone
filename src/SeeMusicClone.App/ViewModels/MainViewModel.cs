@@ -456,6 +456,26 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyDictionary<PianoNote, NoteJudgement> NoteJudgements => _scoreTracker.Judgements;
 
+    private IReadOnlyList<PracticeAttempt> _practiceAttempts = Array.Empty<PracticeAttempt>();
+    private bool _practiceAttemptRecorded;
+
+    /// <summary>Best and latest practice run of the current song, e.g. "Best: 87% (12/14) · 3 runs".</summary>
+    public string PracticeBestDisplay
+    {
+        get
+        {
+            var summary = CurrentPracticeSummary;
+            return summary == null
+                ? "Best: --"
+                : $"Best: {summary.BestAccuracyPercent}% ({summary.BestHits}/{summary.BestTotal}) · {summary.Attempts} run{(summary.Attempts == 1 ? string.Empty : "s")}";
+        }
+    }
+
+    private PracticeSummary? CurrentPracticeSummary =>
+        Song == null ? null : PracticeProgress.SummaryFor(_practiceAttempts, PracticeProgress.SongKeyFor(Song.FilePath));
+
+    private void RaisePracticeBestChanged() => OnPropertyChanged(nameof(PracticeBestDisplay));
+
     private void RaiseScoreChanged()
     {
         OnPropertyChanged(nameof(ScoreHitCount));
@@ -1186,6 +1206,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         ResetLookCommand = new RelayCommand(_ => ResetLook());
         CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync());
         LoadLookPresets();
+        LoadPracticeProgress();
 
         RefreshAudioInputDevices();
         RefreshMidiKeyboardDevices();
@@ -1231,6 +1252,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _audioNoteDetector.Start(SelectedAudioInputDevice.DeviceNumber);
             IsListeningForAudio = true;
             _scoreTracker.Reset(Notes);
+            _practiceAttemptRecorded = false;
             RaiseScoreChanged();
             StatusText = $"Listening on {SelectedAudioInputDevice.Name}.";
         }
@@ -1300,6 +1322,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             _pressedMidiNotes.Clear();
             IsListeningForMidiKeyboard = true;
             _scoreTracker.Reset(Notes);
+            _practiceAttemptRecorded = false;
             RaiseScoreChanged();
             MatchDebugDisplay = "--";
             StatusText = $"Listening on MIDI keyboard {SelectedMidiKeyboardDevice.Name}.";
@@ -1715,7 +1738,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             StatusText += $" (piano SoundFont failed, using the Windows synth: {soundFontError})";
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(song.Notes);
+        _practiceAttemptRecorded = false;
         RaiseScoreChanged();
+        RaisePracticeBestChanged();
         _practiceLoop.Clear();
         IsLoopEnabled = false;
         RaiseLoopChanged();
@@ -1800,6 +1825,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             var scoreTime = IsListeningForMidiKeyboard ? CurrentTime : VisualTime;
             _scoreTracker.AdvanceTime(scoreTime, TimingToleranceMs / 1000.0);
             RaiseScoreChanged();
+            RecordPracticeAttemptIfNeeded();
         }
 
         if (IsPlaying && _practiceLoop.ReachedEnd(CurrentTime))
@@ -2444,6 +2470,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         };
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(sorted);
+        _practiceAttemptRecorded = false;
         RaiseScoreChanged();
         StatusText = $"{action}: {sorted.Count} notes.";
     }
@@ -2499,6 +2526,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         };
         OnPropertyChanged(nameof(Notes));
         _scoreTracker.Reset(notes);
+        _practiceAttemptRecorded = false;
         RaiseScoreChanged();
         ReloadPlaybackForEditedNotes();
     }
@@ -2703,6 +2731,71 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         LookPresets.Clear();
         foreach (var preset in LookPresetStore.LoadFromFile(GetLookPresetsPath()))
             LookPresets.Add(preset);
+    }
+
+    /// <summary>Practice history lives next to the user settings: %LOCALAPPDATA%\SeeMusicClone\practice-stats.json.</summary>
+    private static string GetPracticeStatsPath()
+    {
+        return Path.Combine(Path.GetDirectoryName(GetUserSettingsPath())!, PracticeProgress.FileName);
+    }
+
+    private void LoadPracticeProgress()
+    {
+        _practiceAttempts = PracticeProgress.LoadFromFile(GetPracticeStatsPath());
+        RaisePracticeBestChanged();
+    }
+
+    /// <summary>
+    /// Saves the finished practice run to the history, once per score reset: every note judged, or
+    /// the song played to its end while listening for the practice input (microphone or MIDI keyboard).
+    /// </summary>
+    private void RecordPracticeAttemptIfNeeded()
+    {
+        if (_practiceAttemptRecorded || Song is not { } song)
+            return;
+        if (!IsListeningForAudio && !IsListeningForMidiKeyboard)
+            return;
+
+        int judged = ScoreHitCount + ScoreMissedCount;
+        if (judged == 0)
+            return;
+
+        bool allJudged = judged >= ScoreTotalCount;
+        bool reachedEnd = song.DurationSeconds > 0 && CurrentTime >= song.DurationSeconds;
+        if (!allJudged && !reachedEnd)
+            return;
+
+        var songKey = PracticeProgress.SongKeyFor(song.FilePath);
+        if (string.IsNullOrEmpty(songKey))
+            return;
+
+        _practiceAttemptRecorded = true;
+        var previous = PracticeProgress.SummaryFor(_practiceAttempts, songKey);
+        var attempt = new PracticeAttempt
+        {
+            SongKey = songKey,
+            SongName = song.FileName,
+            CompletedAt = DateTimeOffset.Now,
+            Hits = ScoreHitCount,
+            Missed = ScoreMissedCount
+        };
+        _practiceAttempts = PracticeProgress.Record(_practiceAttempts, attempt);
+        bool saved = PracticeProgress.SaveToFile(GetPracticeStatsPath(), _practiceAttempts);
+        RaisePracticeBestChanged();
+
+        if (!saved)
+        {
+            StatusText = $"Could not save practice progress to {PracticeProgress.FileName}.";
+            return;
+        }
+
+        var summary = PracticeProgress.SummaryFor(_practiceAttempts, songKey);
+        bool newBest = previous == null
+            || attempt.AccuracyPercent > previous.BestAccuracyPercent
+            || (attempt.AccuracyPercent == previous.BestAccuracyPercent && attempt.Hits > previous.BestHits);
+        StatusText = newBest
+            ? $"Practice saved: {attempt.Hits}/{attempt.Total} hit ({attempt.AccuracyPercent}%) — new best! {summary?.Attempts} run{(summary?.Attempts == 1 ? string.Empty : "s")} so far."
+            : $"Practice saved: {attempt.Hits}/{attempt.Total} hit ({attempt.AccuracyPercent}%). Best: {summary?.BestAccuracyPercent}% ({summary?.BestHits}/{summary?.BestTotal}).";
     }
 
     /// <summary>The current look as a preset under the given name.</summary>

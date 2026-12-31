@@ -35,6 +35,8 @@ YouTube-ready MP4 videos with sound.
 - MIDI keyboard input for practice: every key and chord note you play is matched exactly to the score
 - A-B loop: repeat any section of the song while practising, with the score fresh on every pass
 - Wait for keys: playback pauses on each note or chord until you play it on the keyboard or microphone
+- Practice progress: every finished practice run is saved per song, and the `Progress` badge in
+  the Practice tab shows the best run's accuracy and how many runs were played
 - Save MusicXML: write the notes as a two-staff piano score (right hand treble, left hand bass)
   for MuseScore or printing; timing is written at 120 BPM in 4/4 so the seconds are kept
 - Note editor: click a falling note to select it, drag it to another pitch or time, double-click
@@ -128,6 +130,12 @@ You can also open `see-music-clone.sln` in Visual Studio 2022, set
 
 Settings such as colors, export resolution, fps, quality, SoundFont, and the Audiveris
 location are remembered in `%LOCALAPPDATA%\SeeMusicClone\settings.json`.
+
+With the microphone or MIDI keyboard listening, a practice run is saved when every note has
+been judged (hit or missed) or the song reaches its end. The `Progress` badge next to `Score`
+in the Practice tab shows the song's best accuracy, the notes hit in that run, and how many
+runs were played; the status bar says when a run set a new best. Progress is kept per song
+in `%LOCALAPPDATA%\SeeMusicClone\practice-stats.json`.
 
 ## Transcription Modes
 
