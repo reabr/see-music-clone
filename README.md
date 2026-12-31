@@ -1,4 +1,4 @@
-# See Music Clone
+# See Music Clone — free falling-notes piano visualizer for Windows
 
 [![Build](https://github.com/reabr/see-music-clone/actions/workflows/dotnet-desktop.yml/badge.svg?branch=master)](https://github.com/reabr/see-music-clone/actions/workflows/dotnet-desktop.yml)
 [![Latest release](https://img.shields.io/github/v/release/reabr/see-music-clone)](https://github.com/reabr/see-music-clone/releases/latest)
@@ -8,12 +8,26 @@
 [![License: MIT](https://img.shields.io/github/license/reabr/see-music-clone)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/reabr/see-music-clone)](https://github.com/reabr/see-music-clone/commits/master)
 
-A Windows desktop piano-roll visualizer for MIDI, audio, video, and sheet music. Load a
-MIDI file, transcribe a piano recording or video into notes, or read printed sheet music,
-then play it with synchronized falling notes, save the result as a MIDI file, and export
-YouTube-ready MP4 videos with sound.
+**A free, open-source SeeMusic / Synthesia alternative:** a Windows desktop piano-roll
+(falling notes) visualizer for MIDI, audio, video and sheet music. Load a MIDI file,
+transcribe a piano recording or video into notes, or read printed sheet music, then play it
+with synchronized falling notes on an 88-key keyboard, save the result as a MIDI or MusicXML
+file, and export YouTube-ready MP4 videos with sound — 1080p, 4K or vertical Shorts.
 
 ![See Music Clone playing a MIDI file with falling notes](docs/screenshot.png)
+
+## Download
+
+[**Download the latest release for Windows**](https://github.com/reabr/see-music-clone/releases/latest)
+— free and open source (MIT). Each release ships a single-file
+`SeeMusicClone-<version>-win-x64.exe` that runs straight away and a `.zip` with the full folder.
+Requires Windows 10 or 11 (x64).
+
+1. Download the `.exe` from the [latest release](https://github.com/reabr/see-music-clone/releases/latest).
+2. Run it and open a `.mid` file — or import a piano recording, a video, or a sheet-music scan.
+3. Press Play — or open the Export tab to save a 1080p, 4K or vertical Shorts MP4 for YouTube.
+
+Landing page: https://reabr.github.io/see-music-clone/
 
 ## Features
 
@@ -450,6 +464,38 @@ If Audiveris is not found, install it or point the app to `Audiveris.exe` when a
 
 If restore fails because a package version is unavailable, update the affected
 package version in the relevant `.csproj` file and restore again.
+
+## FAQ
+
+**Is there a free alternative to SeeMusic?**
+Yes. See Music Clone is a free, open-source (MIT) Windows alternative to SeeMusic: falling
+notes, an 88-key keyboard, MIDI-keyboard practice, virtual hands, look presets and MP4
+export — no subscription.
+
+**Is there a free Synthesia alternative for Windows?**
+See Music Clone covers the visualizer and practice side for free: falling notes, MIDI
+keyboard play-along, A-B loop, wait-for-keys and ghost notes on the keyboard's guide lights.
+
+**How do I make falling-notes piano videos for YouTube?**
+Open a MIDI file (or transcribe an audio or video recording), pick a look, then use the
+Export tab: 1080p, 4K or vertical Shorts, 30 or 60 fps, normalize loudness, and export an
+MP4 with sound.
+
+**Can it turn a piano recording or a video into falling notes?**
+Yes. Polyphonic transcription turns chords in a recording into notes; video import extracts
+the soundtrack with ffmpeg and transcribes it; printed sheet music is read with Audiveris.
+
+**Does it work with a MIDI keyboard?**
+Yes — play along to the score with A-B loop, wait-for-keys, finger numbers, ghost notes on
+the keyboard's guide lights, and practice progress.
+
+**Which files can it open and save?**
+Opens MIDI (`.mid`), audio (WAV, MP3, AIFF, WMA, M4A, AAC), video (MP4, MOV, MKV, WEBM, AVI,
+M4V, WMV, FLV) and sheet-music images or PDFs. Saves MIDI, MusicXML, MP3/WAV audio and MP4
+video.
+
+**Is it really free?**
+Yes — MIT license, source on GitHub, downloads from the releases page.
 
 ## License
 
