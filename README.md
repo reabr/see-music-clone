@@ -205,12 +205,17 @@ now are lit in their hand colour, notes already played are dimmed, and upcoming 
 bright. A play line sweeps the bar and a thin progress bar shows the measure's position.
 
 The layout uses the same 120 BPM 4/4 grid as `Save MusicXML` (quarter notes of half a second,
-two-second bars), so notes are placed by their real start times: chords share a stem, sharps
-are written on the next letter (C#, F#...), long notes are open, short notes get flags and
-durations that are half plus a half get a dot (a dotted quarter is a quarter with a dot).
-Eighth notes and shorter are joined by beams: notes that follow each other without a gap
-inside one beat share one beam per note value (one beam for eighths, two for sixteenths),
-with all the stems of a beam pointing the same way.
+two-second bars), so notes are placed by their real start times: chords share a stem, long
+notes are open, short notes get flags, and durations that are half plus a half get a dot (a
+dotted quarter is a quarter with a dot). Eighth notes and shorter are joined by beams: notes
+that follow each other without a gap inside one beat share one beam per note value (one beam
+for eighths, two for sixteenths), with all the stems of a beam pointing the same way.
+
+The key is worked out from the song's notes (Krumhansl-Schmuckler key profiles, major and
+minor; minor keys use their relative major's signature) and printed after each clef: sharp
+keys show sharps (F# C# G# ...) and spell the black keys with sharps, flat keys show flats
+(Bb Eb Ab ...) and spell them with flats. A note whose accidental is already in the key
+signature gets no sign beside it; a note outside the key gets its own sharp, flat or natural.
 The live score is a guide tied to the falling notes; for the full score with ties, repeats and
 the original tempo use `Save MusicXML` and open it in MuseScore.
 

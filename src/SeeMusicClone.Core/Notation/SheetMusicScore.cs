@@ -16,12 +16,20 @@ public sealed class SheetNoteHead
 
     public SheetStaff Staff { get; init; }
 
-    /// <summary>Letter step 0..6 (C..B); the accidental is always sharp.</summary>
+    /// <summary>Letter step 0..6 (C..B), spelled the way the score's key signature spells it.</summary>
     public int Step { get; init; }
 
     public int Octave { get; init; }
 
-    public bool IsSharp { get; init; }
+    /// <summary>-1 flat, 0 natural, +1 sharp.</summary>
+    public int Alter { get; init; }
+
+    public bool IsSharp => Alter > 0;
+
+    public bool IsFlat => Alter < 0;
+
+    /// <summary>Sign to print beside the head: none when the key signature already covers the note.</summary>
+    public NoteAccidental Accidental { get; init; }
 
     /// <summary>Diatonic steps above the staff's bottom line: 0 and 8 are the outer lines, -2 and 10 the first ledger lines.</summary>
     public int StaffPosition { get; init; }
@@ -119,14 +127,22 @@ public sealed class SheetMusicScore
     private const int TrebleBottomLine = 4 * PitchSpelling.StepsPerOctave + 2; // E4 = 30
     private const int BassBottomLine = 2 * PitchSpelling.StepsPerOctave + 4;   // G2 = 18
 
-    private SheetMusicScore(IReadOnlyList<SheetMeasure> measures) => Measures = measures;
+    private SheetMusicScore(IReadOnlyList<SheetMeasure> measures, KeySignature key)
+    {
+        Measures = measures;
+        Key = key;
+    }
 
     public IReadOnlyList<SheetMeasure> Measures { get; }
 
+    /// <summary>Key signature the score is spelled and drawn in (detected from the notes).</summary>
+    public KeySignature Key { get; }
+
     /// <summary>Builds the score for a song's notes (the song duration keeps trailing silence as empty bars).</summary>
-    public static SheetMusicScore Build(IReadOnlyList<PianoNote> notes, double durationSeconds = 0)
+    public static SheetMusicScore Build(IReadOnlyList<PianoNote> notes, double durationSeconds = 0, KeySignature? key = null)
     {
         ArgumentNullException.ThrowIfNull(notes);
+        key ??= KeySignature.Detect(notes);
 
         var events = notes
             .Where(n => n.NoteNumber is >= 0 and <= 127)
@@ -170,7 +186,7 @@ public sealed class SheetMusicScore
                         StartDivision = group.Key - start,
                         LengthDivisions = length,
                         StartSeconds = measure * MeasureSeconds + (group.Key - start) * DivisionSeconds,
-                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff)).ToList(),
+                        Heads = chordEvents.Select(e => CreateHead(e.Note, staff, key)).ToList(),
                         BaseDivisions = baseDivisions,
                         IsDotted = dotted
                     });
@@ -189,7 +205,7 @@ public sealed class SheetMusicScore
             });
         }
 
-        return new SheetMusicScore(measures);
+        return new SheetMusicScore(measures, key);
     }
 
     /// <summary>Index into <see cref="Measures"/> at a playback time, clamped to the score.</summary>
@@ -210,20 +226,24 @@ public sealed class SheetMusicScore
     public static int StaffPosition(int noteNumber, SheetStaff staff)
     {
         int diatonic = PitchSpelling.FromNoteNumber(noteNumber).DiatonicNumber;
-        return diatonic - (staff == SheetStaff.Treble ? TrebleBottomLine : BassBottomLine);
+        return StaffPositionOf(diatonic, staff);
     }
 
-    private static SheetNoteHead CreateHead(PianoNote note, SheetStaff staff)
+    private static int StaffPositionOf(int diatonicNumber, SheetStaff staff) =>
+        diatonicNumber - (staff == SheetStaff.Treble ? TrebleBottomLine : BassBottomLine);
+
+    private static SheetNoteHead CreateHead(PianoNote note, SheetStaff staff, KeySignature key)
     {
-        var spelling = PitchSpelling.FromNoteNumber(note.NoteNumber);
+        var spelling = key.Spell(note.NoteNumber);
         return new SheetNoteHead
         {
             Note = note,
             Staff = staff,
             Step = spelling.Step,
             Octave = spelling.Octave,
-            IsSharp = spelling.Alter != 0,
-            StaffPosition = StaffPosition(note.NoteNumber, staff)
+            Alter = spelling.Alter,
+            Accidental = key.AccidentalFor(spelling),
+            StaffPosition = StaffPositionOf(spelling.DiatonicNumber, staff)
         };
     }
 

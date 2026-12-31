@@ -64,11 +64,19 @@ public sealed class SheetMusicControl : FrameworkElement
 
     private SheetMusicScore? _score;
 
-    // Glyphs from Segoe UI Symbol (shipped with Windows): treble and bass clef, sharp, quarter note.
+    // Glyphs from Segoe UI Symbol (shipped with Windows): clefs, accidentals, quarter note.
     private const string TrebleClef = "\U0001D11E";
     private const string BassClef = "\U0001D122";
     private const string SharpSign = "\u266F";
+    private const string FlatSign = "\u266D";
+    private const string NaturalSign = "\u266E";
     private const string QuarterNote = "\u2669";
+
+    // Staff positions of the key-signature symbols: sharps F C G D A E B, flats B E A D G C F.
+    private static readonly int[] TrebleSharpPositions = { 8, 5, 9, 6, 3, 7, 4 };
+    private static readonly int[] BassSharpPositions = { 6, 3, 7, 4, 1, 5, 2 };
+    private static readonly int[] TrebleFlatPositions = { 4, 7, 3, 6, 2, 5, 1 };
+    private static readonly int[] BassFlatPositions = { 2, 5, 1, 4, 0, 3, -1 };
 
     private static readonly Color PanelColor = Color.FromRgb(16, 15, 19);
     private static readonly Color PanelBorderColor = Color.FromRgb(58, 54, 60);
@@ -121,14 +129,17 @@ public sealed class SheetMusicControl : FrameworkElement
         double bassTop = trebleBottom + 2 * spacing;
         double bassBottom = bassTop + 4 * spacing;
 
-        // Clefs and the 4/4 signature sit left of the first note: 12-36 for the clef, ~46-66 for the meter,
-        // and room left of a sharp on the first beat.
-        double left = 110;
+        // Clefs, key signature and the 4/4 meter sit left of the first note: the clef at 14-40, the key
+        // signature from 46 on, the meter after it, and room left of an accidental on the first beat.
+        var key = score.Key;
+        double keyStep = KeySymbolStep(key, spacing, pixelsPerDip);
+        double meterCx = 46 + key.AccidentalCount * keyStep + spacing * 1.1;
+        double left = meterCx + spacing * 2.2;
         double right = 14;
         double usable = Math.Max(1, width - left - right);
 
         DrawStaves(dc, width, trebleTop, trebleBottom, bassTop, bassBottom, left, pixelsPerDip, spacing);
-        DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip);
+        DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip, key, keyStep, meterCx);
 
         var layouts = measure.Chords
             .Select(chord => CreateLayout(chord, left, usable, lineStep, trebleBottom, bassBottom))
@@ -244,7 +255,7 @@ public sealed class SheetMusicControl : FrameworkElement
     private static void DrawClefsAndMeter(
         DrawingContext dc,
         double trebleTop, double trebleBottom, double bassTop, double bassBottom,
-        double spacing, double pixelsPerDip)
+        double spacing, double pixelsPerDip, KeySignature key, double keyStep, double meterCx)
     {
         var ink = new SolidColorBrush(BarLineColor);
         double clefSize = spacing * 4.2;
@@ -256,16 +267,43 @@ public sealed class SheetMusicControl : FrameworkElement
         var bass = new FormattedText(BassClef, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, clefSize, ink, pixelsPerDip);
         dc.DrawText(bass, new Point(14, bassTop + spacing - bass.Height / 2));
 
-        // 4/4 on both staves: the two digits fill the four spaces of each staff.
+        // Key signature: sharps or flats in order, each on the staff line or space it names.
+        int count = key.AccidentalCount;
+        if (count > 0)
+        {
+            string glyph = key.IsFlatKey ? FlatSign : SharpSign;
+            var treblePositions = key.IsFlatKey ? TrebleFlatPositions : TrebleSharpPositions;
+            var bassPositions = key.IsFlatKey ? BassFlatPositions : BassSharpPositions;
+            double lineStep = spacing / 2;
+            for (int i = 0; i < count; i++)
+            {
+                var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, ink, pixelsPerDip);
+                double x = 46 + i * keyStep + (keyStep - sign.Width) / 2;
+                dc.DrawText(sign, new Point(x, trebleBottom - treblePositions[i] * lineStep - sign.Height / 2));
+                dc.DrawText(sign, new Point(x, bassBottom - bassPositions[i] * lineStep - sign.Height / 2));
+            }
+        }
+
+        // 4/4 on both staves after the key signature: the two digits fill the four spaces of each staff.
         double meterSize = spacing * 1.9;
         foreach (double top in new[] { trebleTop, bassTop })
         {
             var upper = new FormattedText("4", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BoldTypeface, meterSize, ink, pixelsPerDip);
             var lower = new FormattedText("4", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BoldTypeface, meterSize, ink, pixelsPerDip);
-            double cx = 56;
-            dc.DrawText(upper, new Point(cx - upper.Width / 2, top + spacing - upper.Height / 2));
-            dc.DrawText(lower, new Point(cx - lower.Width / 2, top + 3 * spacing - lower.Height / 2));
+            dc.DrawText(upper, new Point(meterCx - upper.Width / 2, top + spacing - upper.Height / 2));
+            dc.DrawText(lower, new Point(meterCx - lower.Width / 2, top + 3 * spacing - lower.Height / 2));
         }
+    }
+
+    /// <summary>Horizontal advance of one key-signature symbol (measured, so the meter lands right after it).</summary>
+    private static double KeySymbolStep(KeySignature key, double spacing, double pixelsPerDip)
+    {
+        if (key.AccidentalCount == 0)
+            return 0;
+
+        string glyph = key.IsFlatKey ? FlatSign : SharpSign;
+        var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, Brushes.White, pixelsPerDip);
+        return sign.Width * 0.85;
     }
 
     private void DrawChord(DrawingContext dc, ChordLayout layout, double spacing)
@@ -349,18 +387,26 @@ public sealed class SheetMusicControl : FrameworkElement
             }
         }
 
-        // Sharps sit to the left of the heads (staggered down when a chord has more than one).
+        // Accidentals sit to the left of the heads: sharp, flat or natural as the key signature requires
+        // (staggered left when a chord has more than one).
         double pixelsPerDip = GetPixelsPerDip();
-        int sharpIndex = 0;
+        int accidentalIndex = 0;
         for (int i = 0; i < chord.Heads.Count; i++)
         {
-            if (!chord.Heads[i].IsSharp)
+            var head = chord.Heads[i];
+            if (head.Accidental == NoteAccidental.None)
                 continue;
 
-            var sharp = new FormattedText(SharpSign, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, noteBrush, pixelsPerDip);
-            double sharpX = x - headWidth * 0.9 - sharp.Width - (sharpIndex % 2) * spacing * 0.8;
-            dc.DrawText(sharp, new Point(sharpX, ys[i] - sharp.Height / 2));
-            sharpIndex++;
+            string glyph = head.Accidental switch
+            {
+                NoteAccidental.Sharp => SharpSign,
+                NoteAccidental.Flat => FlatSign,
+                _ => NaturalSign
+            };
+            var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, noteBrush, pixelsPerDip);
+            double signX = x - headWidth * 0.9 - sign.Width - (accidentalIndex % 2) * spacing * 0.8;
+            dc.DrawText(sign, new Point(signX, ys[i] - sign.Height / 2));
+            accidentalIndex++;
         }
     }
 

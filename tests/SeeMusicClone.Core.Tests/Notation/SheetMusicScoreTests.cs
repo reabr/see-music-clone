@@ -399,4 +399,42 @@ public class SheetMusicScoreTests
         Assert.False(group.StemUp);
         Assert.All(group.Chords, c => Assert.False(c.StemUp));
     }
+
+    [Fact]
+    public void Build_InFMajor_SpellsBlackKeysAsFlatsOnTheirOwnStaffPosition()
+    {
+        // An F major scale as the song: Bb4 sits on the middle line (the B line), not on the A space.
+        var notes = new[] { 65, 67, 69, 70, 72, 74, 76, 77 }
+            .Select((n, i) => Note(n, i * 0.5, 0.25, Hand.Right)).ToList();
+
+        var score = SheetMusicScore.Build(notes);
+
+        Assert.Equal("F major", score.Key.Name);
+        var bFlat = score.Measures.SelectMany(m => m.Chords).SelectMany(c => c.Heads)
+            .Single(h => h.Note.NoteNumber == 70);
+        Assert.Equal(6, bFlat.Step);       // B
+        Assert.Equal(4, bFlat.Octave);
+        Assert.True(bFlat.IsFlat);
+        Assert.False(bFlat.IsSharp);
+        Assert.Equal(NoteAccidental.None, bFlat.Accidental); // covered by the key signature
+        Assert.Equal(4, bFlat.StaffPosition);               // middle line, where B sits
+    }
+
+    [Fact]
+    public void Build_InGSharpKey_ShowsOnlyAccidentalsTheSignatureDoesNotCover()
+    {
+        var notes = new[] { 67, 69, 71, 72, 74, 76, 78, 79 }
+            .Select((n, i) => Note(n, i * 0.5, 0.25, Hand.Right))
+            .Append(Note(65, 4.0, 0.25, Hand.Right)) // F natural: the signature sharpens F
+            .Append(Note(68, 4.5, 0.25, Hand.Right)) // G sharp: not in the signature
+            .ToList();
+
+        var score = SheetMusicScore.Build(notes);
+
+        Assert.Equal("G major", score.Key.Name);
+        var heads = score.Measures.SelectMany(m => m.Chords).SelectMany(c => c.Heads).ToList();
+        Assert.Equal(NoteAccidental.None, heads.Single(h => h.Note.NoteNumber == 78).Accidental);    // F#5, in the key
+        Assert.Equal(NoteAccidental.Natural, heads.Single(h => h.Note.NoteNumber == 65).Accidental); // F natural
+        Assert.Equal(NoteAccidental.Sharp, heads.Single(h => h.Note.NoteNumber == 68).Accidental);   // G#
+    }
 }
