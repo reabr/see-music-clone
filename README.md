@@ -91,6 +91,8 @@ Landing page: https://reabr.github.io/see-music-clone/
 - Batch render every MIDI file in a folder
 - Check for updates: the `Updates` button asks GitHub for the latest release and offers to open its
   download page, or says you are already on the newest version
+- Collapse the settings: the chevron icon at the top right pushes the header, playback row and
+  tabs up so the falling notes and keyboard fill the whole window; click it again to bring them back
 - Shared layout logic between the live WPF view and the headless video renderer
 
 ## Requirements
