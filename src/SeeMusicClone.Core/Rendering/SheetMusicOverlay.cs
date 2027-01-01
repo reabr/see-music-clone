@@ -22,14 +22,6 @@ public static class SheetMusicOverlay
     private static readonly SKColor MutedTextColor = new(170, 163, 173);
     private static readonly SKColor AccentColor = new(79, 195, 247);
 
-    // Glyphs from Segoe UI Symbol (ships with Windows): clefs, accidentals, quarter note.
-    private const string TrebleClef = "\U0001D11E";
-    private const string BassClef = "\U0001D122";
-    private const string SharpSign = "\u266F";
-    private const string FlatSign = "\u266D";
-    private const string NaturalSign = "\u266E";
-    private const string QuarterNote = "\u2669";
-
     // Staff positions of the key-signature symbols: sharps F C G D A E B, flats B E A D G C F.
     private static readonly int[] TrebleSharpPositions = { 8, 5, 9, 6, 3, 7, 4 };
     private static readonly int[] BassSharpPositions = { 6, 3, 7, 4, 1, 5, 2 };
@@ -39,8 +31,14 @@ public static class SheetMusicOverlay
     private static SKTypeface? _musicTypeface;
     private static SKTypeface? _textTypeface;
 
+    // Bravura (SMuFL) when the bundled font file loads; Segoe UI Symbol is only the fallback.
+    private static readonly Lazy<SKTypeface?> Bravura = new(() =>
+        SheetMusicFont.Exists ? SKTypeface.FromFile(SheetMusicFont.FilePath) : null);
+
+    private static SheetMusicGlyphs Glyphs => Bravura.Value is null ? SheetMusicGlyphs.Fallback : SheetMusicGlyphs.MusicFont;
+
     private static SKTypeface MusicTypeface =>
-        _musicTypeface ??= SKTypeface.FromFamilyName("Segoe UI Symbol") ?? SKTypeface.Default;
+        Bravura.Value ?? (_musicTypeface ??= SKTypeface.FromFamilyName("Segoe UI Symbol") ?? SKTypeface.Default);
 
     private static SKTypeface TextTypeface =>
         _textTypeface ??= SKTypeface.FromFamilyName("Segoe UI", SKFontStyleWeight.SemiBold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
@@ -89,10 +87,10 @@ public static class SheetMusicOverlay
         float bassBottom = bassTop + 4 * spacing;
 
         var key = score.Key;
-        float keyX = panel.Left + spacing * 3.1f;
+        float keyX = panel.Left + spacing * 3.65f;
         float keyStep = KeySymbolStep(key, spacing);
         float meterCx = keyX + key.AccidentalCount * keyStep + spacing * 1.1f;
-        float left = meterCx + spacing * 2.2f;
+        float left = meterCx + spacing * 2.7f;
         float right = panel.Right - spacing * 0.9f;
         float usable = Math.Max(1f, right - left);
 
@@ -144,7 +142,29 @@ public static class SheetMusicOverlay
         float baseline = cy - (metrics.Ascent + metrics.Descent) / 2f;
         canvas.DrawText($"Measure {measure.Number} / {score.Measures.Count}", panel.Left + spacing * 0.5f, baseline, text);
 
-        using var tempo = new SKPaint
+        float rightEdge = panel.Right - spacing * 0.5f;
+        if (Bravura.Value is { } bravura)
+        {
+            using var tempo = new SKPaint
+            {
+                IsAntialias = true,
+                Typeface = TextTypeface,
+                TextSize = spacing * 0.72f,
+                TextAlign = SKTextAlign.Right,
+                Color = MutedTextColor
+            };
+            string tail = $" = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4";
+            canvas.DrawText(tail, rightEdge, baseline, tempo);
+
+            // metNoteQuarterUp: its stem rises 3.5 staff spaces above the baseline and its head dips 0.56
+            // below, so the middle of the note sits 0.37 em above the baseline; centre that on the header line.
+            using var note = new SKPaint { IsAntialias = true, Typeface = bravura, TextSize = spacing * 0.75f, Color = MutedTextColor };
+            float noteAdvance = note.MeasureText(SheetMusicFont.QuarterNote);
+            canvas.DrawText(SheetMusicFont.QuarterNote, rightEdge - tempo.MeasureText(tail) - noteAdvance, cy + spacing * 0.75f * 0.37f, note);
+            return;
+        }
+
+        using var fallback = new SKPaint
         {
             IsAntialias = true,
             Typeface = MusicTypeface,
@@ -153,8 +173,8 @@ public static class SheetMusicOverlay
             Color = MutedTextColor
         };
         canvas.DrawText(
-            $"{QuarterNote} = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4",
-            panel.Right - spacing * 0.5f, baseline, tempo);
+            $"{SheetMusicGlyphs.Fallback.QuarterNote} = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4",
+            rightEdge, baseline, fallback);
     }
 
     private static void DrawStaves(SKCanvas canvas, SKRect panel, float trebleTop, float trebleBottom, float bassTop, float bassBottom, float spacing)
@@ -180,11 +200,32 @@ public static class SheetMusicOverlay
 
     private static void DrawClefs(SKCanvas canvas, float panelLeft, float trebleTop, float trebleBottom, float bassTop, float bassBottom, float spacing)
     {
-        using var ink = new SKPaint { IsAntialias = true, Typeface = MusicTypeface, TextSize = spacing * 4.2f, Color = BarLineColor };
         float clefCx = panelLeft + spacing * 2.0f;
+        if (Bravura.Value is { } bravura)
+        {
+            // SMuFL clefs: the baseline is on the line the clef names — G4 (second from the bottom) for
+            // the treble clef and F3 (second from the top) for the bass clef.
+            using var music = new SKPaint { IsAntialias = true, Typeface = bravura, TextSize = spacing * 4f, Color = BarLineColor };
+            DrawMusicGlyphCentered(canvas, music, SheetMusicFont.TrebleClef, clefCx, trebleBottom - spacing);
+            DrawMusicGlyphCentered(canvas, music, SheetMusicFont.BassClef, clefCx, bassTop + spacing);
+            return;
+        }
+
+        using var ink = new SKPaint { IsAntialias = true, Typeface = MusicTypeface, TextSize = spacing * 4.2f, Color = BarLineColor };
         // The treble clef curls around the G4 line (second from the bottom); the bass clef around F3 (second from the top).
-        DrawTextCentered(canvas, TrebleClef, clefCx, trebleBottom - spacing, ink);
-        DrawTextCentered(canvas, BassClef, clefCx, bassTop + spacing, ink);
+        DrawTextCentered(canvas, SheetMusicGlyphs.Fallback.TrebleClef, clefCx, trebleBottom - spacing, ink);
+        DrawTextCentered(canvas, SheetMusicGlyphs.Fallback.BassClef, clefCx, bassTop + spacing, ink);
+    }
+
+    /// <summary>
+    /// Places a SMuFL glyph the way the font registers it: the baseline lies on <paramref name="baselineY"/>
+    /// (the staff position the glyph belongs to) and the ink is centred horizontally on <paramref name="cx"/>.
+    /// </summary>
+    private static void DrawMusicGlyphCentered(SKCanvas canvas, SKPaint paint, string glyph, float cx, float baselineY)
+    {
+        var bounds = new SKRect();
+        paint.MeasureText(glyph, ref bounds);
+        canvas.DrawText(glyph, cx - (bounds.Left + bounds.Right) / 2f, baselineY, paint);
     }
 
     /// <summary>Horizontal advance of one key-signature symbol at this staff scale.</summary>
@@ -193,8 +234,14 @@ public static class SheetMusicOverlay
         if (key.AccidentalCount == 0)
             return 0;
 
+        if (Bravura.Value is { } bravura)
+        {
+            using var music = new SKPaint { Typeface = bravura, TextSize = spacing * 4f };
+            return music.MeasureText(key.IsFlatKey ? SheetMusicFont.Flat : SheetMusicFont.Sharp) * 1.06f;
+        }
+
         using var sign = new SKPaint { Typeface = MusicTypeface, TextSize = spacing * 2f };
-        return sign.MeasureText(key.IsFlatKey ? FlatSign : SharpSign) * 0.85f;
+        return sign.MeasureText(key.IsFlatKey ? SheetMusicGlyphs.Fallback.Flat : SheetMusicGlyphs.Fallback.Sharp) * 0.85f;
     }
 
     private static void DrawKeySignature(SKCanvas canvas, KeySignature key, float keyX, float keyStep, float trebleBottom, float bassBottom, float spacing, float lineStep)
@@ -203,10 +250,23 @@ public static class SheetMusicOverlay
         if (count == 0)
             return;
 
-        string glyph = key.IsFlatKey ? FlatSign : SharpSign;
         var treblePositions = key.IsFlatKey ? TrebleFlatPositions : TrebleSharpPositions;
         var bassPositions = key.IsFlatKey ? BassFlatPositions : BassSharpPositions;
 
+        if (Bravura.Value is { } bravura)
+        {
+            string smufl = key.IsFlatKey ? SheetMusicFont.Flat : SheetMusicFont.Sharp;
+            using var music = new SKPaint { IsAntialias = true, Typeface = bravura, TextSize = spacing * 4f, Color = BarLineColor };
+            for (int i = 0; i < count; i++)
+            {
+                float cx = keyX + i * keyStep + keyStep / 2f;
+                DrawMusicGlyphCentered(canvas, music, smufl, cx, trebleBottom - treblePositions[i] * lineStep);
+                DrawMusicGlyphCentered(canvas, music, smufl, cx, bassBottom - bassPositions[i] * lineStep);
+            }
+            return;
+        }
+
+        string glyph = key.IsFlatKey ? SheetMusicGlyphs.Fallback.Flat : SheetMusicGlyphs.Fallback.Sharp;
         using var sign = new SKPaint { IsAntialias = true, Typeface = MusicTypeface, TextSize = spacing * 2f, Color = BarLineColor };
         for (int i = 0; i < count; i++)
         {
@@ -316,7 +376,14 @@ public static class SheetMusicOverlay
 
         // Accidentals sit to the left of the heads: sharp, flat or natural as the key signature requires
         // (staggered left when a chord has more than one).
-        using var signPaint = new SKPaint { IsAntialias = true, Typeface = MusicTypeface, TextSize = spacing * 2f, Color = noteColor };
+        var glyphs = Glyphs;
+        using var signPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Typeface = Bravura.Value ?? MusicTypeface,
+            TextSize = glyphs.IsMusicFont ? spacing * 4f : spacing * 2f,
+            Color = noteColor
+        };
         int accidentalIndex = 0;
         for (int i = 0; i < chord.Heads.Count; i++)
         {
@@ -324,14 +391,20 @@ public static class SheetMusicOverlay
             if (head.Accidental == NoteAccidental.None)
                 continue;
 
-            string glyph = head.Accidental switch
+            string glyph = glyphs.Accidental(head.Accidental);
+            float rightEdge = x - headWidth * 0.9f - (accidentalIndex % 2) * spacing * 0.8f;
+            if (glyphs.IsMusicFont)
             {
-                NoteAccidental.Sharp => SharpSign,
-                NoteAccidental.Flat => FlatSign,
-                _ => NaturalSign
-            };
-            float signX = x - headWidth * 0.9f - signPaint.MeasureText(glyph) - (accidentalIndex % 2) * spacing * 0.8f;
-            DrawTextCentered(canvas, glyph, signX + signPaint.MeasureText(glyph) / 2f, ys[i], signPaint);
+                // SMuFL registration: the baseline sits at the head's staff position and the ink ends at the right edge.
+                var bounds = new SKRect();
+                signPaint.MeasureText(glyph, ref bounds);
+                canvas.DrawText(glyph, rightEdge - bounds.Right, ys[i], signPaint);
+            }
+            else
+            {
+                float width = signPaint.MeasureText(glyph);
+                DrawTextCentered(canvas, glyph, rightEdge - width / 2f, ys[i], signPaint);
+            }
             accidentalIndex++;
         }
     }

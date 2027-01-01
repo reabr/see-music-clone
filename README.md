@@ -301,6 +301,11 @@ and a tie coming in from the left (in the stacked live view, at the start of the
 system). `Save MusicXML` writes the same tied notes, so MuseScore and the sheet-music import
 read them back as one held note.
 
+The notation glyphs (clefs, key-signature sharps and flats, accidentals and the tempo mark's
+quarter note) are drawn with the bundled Bravura music font (SMuFL, `Fonts\Bravura.otf` next to
+the app, SIL OFL 1.1), placed by its staff-space registration so they sit on the right lines.
+If that file is missing the panel falls back to Segoe UI Symbol.
+
 The same panel is drawn into exported videos when `Score in video` is ticked in the Look tab
 (off by default): the measure being played and its key signature, in the top-left corner.
 The live panel stacks the current measure and the next two as scrolling systems; the video
@@ -431,6 +436,7 @@ Key files:
 - `src/SeeMusicClone.Core/Audio/MidiAudioRenderer.cs` - MIDI to WAV with a SoundFont for exports
 - `src/SeeMusicClone.Core/Media/MediaAudioExtractor.cs` - pulls the soundtrack out of video files
 - `src/SeeMusicClone.Core/Notation/MusicXmlLoader.cs` - MusicXML / `.mxl` to notes
+- `src/SeeMusicClone.Core/Notation/SheetMusicFont.cs` - bundled Bravura music font and its SMuFL glyphs
 - `src/SeeMusicClone.Core/Notation/SheetMusicImporter.cs` - sheet music to a playable MIDI song
 - `src/SeeMusicClone.Core/Notation/AudiverisRunner.cs` - runs Audiveris on pictures and PDFs
 
@@ -443,6 +449,7 @@ Key files:
 - `SkiaSharp` for headless frame rendering during export
 - `ffmpeg` for MP4 encoding
 - Transkun V2 (MIT, Yujia Yan) exported to ONNX (`Models\transkun_*.onnx`, 57 MB, shipped next to the app) for the most accurate piano transcription
+- Bravura (SIL OFL 1.1, Steinberg) SMuFL music font for the sheet-music glyphs (`Fonts\Bravura.otf`, shipped next to the app)
 - Audiveris (optional, separate install, AGPL) for reading pictures and PDFs of sheet music.
   It is run as a separate program and is not bundled
 
@@ -510,7 +517,8 @@ Yes — MIT license, source on GitHub, downloads from the releases page.
 
 ## License
 
-See Music Clone is released under the [MIT License](LICENSE). The bundled models keep
-their own licences: Basic Pitch (Apache-2.0) and Transkun V2 (MIT, see
-`src/SeeMusicClone.Core/Audio/Transcription/Assets/Transkun/LICENSE`). Audiveris (AGPL)
+See Music Clone is released under the [MIT License](LICENSE). The bundled models and assets keep
+their own licences: Basic Pitch (Apache-2.0), Transkun V2 (MIT, see
+`src/SeeMusicClone.Core/Audio/Transcription/Assets/Transkun/LICENSE`) and the Bravura music font
+(SIL OFL 1.1, see `src/SeeMusicClone.Core/Notation/Assets/Fonts/LICENSE.txt`). Audiveris (AGPL)
 is not bundled; the app only runs it if you install it yourself.

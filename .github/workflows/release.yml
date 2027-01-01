@@ -59,7 +59,7 @@ jobs:
       - name: Check models are included
         shell: pwsh
         run: |
-          foreach ($f in 'SeeMusicClone.App.exe', 'DirectML.dll', 'Models/transkun_backbone.onnx', 'Models/transkun_heads.onnx') {
+          foreach ($f in 'SeeMusicClone.App.exe', 'DirectML.dll', 'Models/transkun_backbone.onnx', 'Models/transkun_heads.onnx', 'Fonts/Bravura.otf') {
             if (-not (Test-Path "publish/$f")) { throw "Missing $f in publish output" }
           }
 

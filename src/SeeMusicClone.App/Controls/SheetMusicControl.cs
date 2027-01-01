@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using SeeMusicClone.Core.Models;
@@ -64,14 +65,6 @@ public sealed class SheetMusicControl : FrameworkElement
 
     private SheetMusicScore? _score;
 
-    // Glyphs from Segoe UI Symbol (shipped with Windows): clefs, accidentals, quarter note.
-    private const string TrebleClef = "\U0001D11E";
-    private const string BassClef = "\U0001D122";
-    private const string SharpSign = "\u266F";
-    private const string FlatSign = "\u266D";
-    private const string NaturalSign = "\u266E";
-    private const string QuarterNote = "\u2669";
-
     // Staff positions of the key-signature symbols: sharps F C G D A E B, flats B E A D G C F.
     private static readonly int[] TrebleSharpPositions = { 8, 5, 9, 6, 3, 7, 4 };
     private static readonly int[] BassSharpPositions = { 6, 3, 7, 4, 1, 5, 2 };
@@ -89,6 +82,38 @@ public sealed class SheetMusicControl : FrameworkElement
 
     private static readonly Typeface MusicTypeface =
         new(new FontFamily("Segoe UI Symbol"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
+    // Bravura (SMuFL) when the bundled font file loads; Segoe UI Symbol is only the fallback.
+    private static readonly Lazy<Typeface?> BravuraTypeface = new(LoadBravuraTypeface);
+
+    private static SheetMusicGlyphs Glyphs =>
+        BravuraTypeface.Value is null ? SheetMusicGlyphs.Fallback : SheetMusicGlyphs.MusicFont;
+
+    private static Typeface? LoadBravuraTypeface()
+    {
+        try
+        {
+            if (!SheetMusicFont.Exists)
+                return null;
+
+            string? directory = Path.GetDirectoryName(SheetMusicFont.FilePath);
+            if (string.IsNullOrEmpty(directory))
+                return null;
+
+            var family = new FontFamily(new Uri(directory + Path.DirectorySeparatorChar), "./#" + SheetMusicFont.FamilyName);
+            var typeface = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            // WPF falls back to a system font without complaint when the family cannot be loaded, so
+            // check that the font really carries the SMuFL clef before trusting it.
+            return typeface.TryGetGlyphTypeface(out var glyphTypeface)
+                   && glyphTypeface.CharacterToGlyphMap.ContainsKey(SheetMusicFont.TrebleClef[0])
+                ? typeface
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
     private static readonly Typeface BoldTypeface =
         new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
@@ -140,11 +165,13 @@ public sealed class SheetMusicControl : FrameworkElement
         double rowHeight = available / rows;
 
         // Clefs, key signature and the 4/4 meter sit left of the first note of every system: the clef
-        // at 14-40, the key signature from 46 on, the meter after it, room left of an accidental.
+        // at 14-40, the key signature from 46 on (pushed right when the music-font clef is wider), the
+        // meter after it, and room left of an accidental on the first note of the bar.
         var key = score.Key;
+        double keyX = Glyphs.IsMusicFont ? Math.Max(46, 14 + spacing * 2.85 + spacing * 0.3) : 46;
         double keyStep = KeySymbolStep(key, spacing, pixelsPerDip);
-        double meterCx = 46 + key.AccidentalCount * keyStep + spacing * 1.1;
-        double left = meterCx + spacing * 2.2;
+        double meterCx = keyX + key.AccidentalCount * keyStep + spacing * 1.1;
+        double left = meterCx + spacing * 2.7;
         double right = 14;
         double usable = Math.Max(1, width - left - right);
 
@@ -165,7 +192,7 @@ public sealed class SheetMusicControl : FrameworkElement
 
             var rowMeasure = score.Measures[index];
             DrawStaves(dc, width, trebleTop, trebleBottom, bassTop, bassBottom, spacing);
-            DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip, key, keyStep, meterCx);
+            DrawClefsAndMeter(dc, trebleTop, trebleBottom, bassTop, bassBottom, spacing, pixelsPerDip, key, keyStep, meterCx, keyX);
 
             var layouts = rowMeasure.Chords
                 .Select(chord => CreateLayout(chord, left, usable, lineStep, trebleBottom, bassBottom))
@@ -256,8 +283,22 @@ public sealed class SheetMusicControl : FrameworkElement
             CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BoldTypeface, 12, brush, pixelsPerDip);
         dc.DrawText(left, new Point(14, 8));
 
+        if (BravuraTypeface.Value is { } bravura)
+        {
+            // Tempo mark: the quarter note in the music font, then the text on the same baseline.
+            var tail = new FormattedText(
+                $" = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4",
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, 12, brush, pixelsPerDip);
+            double rightEdge = width - 14;
+            dc.DrawText(tail, new Point(rightEdge - tail.Width, 8));
+            var note = new FormattedText(
+                SheetMusicFont.QuarterNote, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bravura, 12.5, brush, pixelsPerDip);
+            dc.DrawText(note, new Point(rightEdge - tail.Width - note.Width, 8 + tail.Baseline - note.Baseline));
+            return;
+        }
+
         var right = new FormattedText(
-            $"{QuarterNote} = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4",
+            $"{SheetMusicGlyphs.Fallback.QuarterNote} = {SheetMusicScore.TempoBpm:0}  ·  {SheetMusicScore.BeatsPerMeasure}/4",
             CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, 12, brush, pixelsPerDip);
         dc.DrawText(right, new Point(width - 14 - right.Width, 8));
     }
@@ -290,32 +331,60 @@ public sealed class SheetMusicControl : FrameworkElement
     private static void DrawClefsAndMeter(
         DrawingContext dc,
         double trebleTop, double trebleBottom, double bassTop, double bassBottom,
-        double spacing, double pixelsPerDip, KeySignature key, double keyStep, double meterCx)
+        double spacing, double pixelsPerDip, KeySignature key, double keyStep, double meterCx, double keyX)
     {
         var ink = new SolidColorBrush(BarLineColor);
-        double clefSize = spacing * 4.2;
+        var glyphs = Glyphs;
+        var treblePositions = key.IsFlatKey ? TrebleFlatPositions : TrebleSharpPositions;
+        var bassPositions = key.IsFlatKey ? BassFlatPositions : BassSharpPositions;
+        double lineStep = spacing / 2;
 
-        // Treble clef curls around the G4 line (second from the bottom); bass clef around F3 (second from the top).
-        var treble = new FormattedText(TrebleClef, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, clefSize, ink, pixelsPerDip);
-        dc.DrawText(treble, new Point(14, trebleBottom - spacing - treble.Height / 2));
-
-        var bass = new FormattedText(BassClef, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, clefSize, ink, pixelsPerDip);
-        dc.DrawText(bass, new Point(14, bassTop + spacing - bass.Height / 2));
-
-        // Key signature: sharps or flats in order, each on the staff line or space it names.
-        int count = key.AccidentalCount;
-        if (count > 0)
+        if (BravuraTypeface.Value is { } bravura)
         {
-            string glyph = key.IsFlatKey ? FlatSign : SharpSign;
-            var treblePositions = key.IsFlatKey ? TrebleFlatPositions : TrebleSharpPositions;
-            var bassPositions = key.IsFlatKey ? BassFlatPositions : BassSharpPositions;
-            double lineStep = spacing / 2;
-            for (int i = 0; i < count; i++)
+            // SMuFL clefs: the baseline is on the line the clef names — G4 (second from the bottom) for the
+            // treble clef and F3 (second from the top) for the bass clef.
+            double em = SheetMusicFont.EmSize(spacing);
+            var trebleClef = FormattedMusicGlyph(glyphs.TrebleClef, bravura, em, ink, pixelsPerDip);
+            dc.DrawText(trebleClef, new Point(14, trebleBottom - spacing - trebleClef.Baseline));
+            var bassClef = FormattedMusicGlyph(glyphs.BassClef, bravura, em, ink, pixelsPerDip);
+            dc.DrawText(bassClef, new Point(14, bassTop + spacing - bassClef.Baseline));
+
+            // Key signature: sharps or flats in order, each with its baseline on the staff line or space it names.
+            int count = key.AccidentalCount;
+            if (count > 0)
             {
-                var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, ink, pixelsPerDip);
-                double x = 46 + i * keyStep + (keyStep - sign.Width) / 2;
-                dc.DrawText(sign, new Point(x, trebleBottom - treblePositions[i] * lineStep - sign.Height / 2));
-                dc.DrawText(sign, new Point(x, bassBottom - bassPositions[i] * lineStep - sign.Height / 2));
+                string glyph = key.IsFlatKey ? SheetMusicFont.Flat : SheetMusicFont.Sharp;
+                for (int i = 0; i < count; i++)
+                {
+                    double cx = keyX + i * keyStep + keyStep / 2;
+                    DrawMusicGlyphCentered(dc, glyph, bravura, em, cx, trebleBottom - treblePositions[i] * lineStep, ink, pixelsPerDip);
+                    DrawMusicGlyphCentered(dc, glyph, bravura, em, cx, bassBottom - bassPositions[i] * lineStep, ink, pixelsPerDip);
+                }
+            }
+        }
+        else
+        {
+            double clefSize = spacing * 4.2;
+
+            // Treble clef curls around the G4 line (second from the bottom); bass clef around F3 (second from the top).
+            var treble = new FormattedText(glyphs.TrebleClef, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, clefSize, ink, pixelsPerDip);
+            dc.DrawText(treble, new Point(14, trebleBottom - spacing - treble.Height / 2));
+
+            var bass = new FormattedText(glyphs.BassClef, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, clefSize, ink, pixelsPerDip);
+            dc.DrawText(bass, new Point(14, bassTop + spacing - bass.Height / 2));
+
+            // Key signature: sharps or flats in order, each on the staff line or space it names.
+            int count = key.AccidentalCount;
+            if (count > 0)
+            {
+                string glyph = key.IsFlatKey ? SheetMusicGlyphs.Fallback.Flat : SheetMusicGlyphs.Fallback.Sharp;
+                for (int i = 0; i < count; i++)
+                {
+                    var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, ink, pixelsPerDip);
+                    double x = keyX + i * keyStep + (keyStep - sign.Width) / 2;
+                    dc.DrawText(sign, new Point(x, trebleBottom - treblePositions[i] * lineStep - sign.Height / 2));
+                    dc.DrawText(sign, new Point(x, bassBottom - bassPositions[i] * lineStep - sign.Height / 2));
+                }
             }
         }
 
@@ -336,9 +405,30 @@ public sealed class SheetMusicControl : FrameworkElement
         if (key.AccidentalCount == 0)
             return 0;
 
-        string glyph = key.IsFlatKey ? FlatSign : SharpSign;
+        if (BravuraTypeface.Value is { } bravura)
+        {
+            string smufl = key.IsFlatKey ? SheetMusicFont.Flat : SheetMusicFont.Sharp;
+            var music = FormattedMusicGlyph(smufl, bravura, SheetMusicFont.EmSize(spacing), Brushes.White, pixelsPerDip);
+            return music.Width * 1.06;
+        }
+
+        string glyph = key.IsFlatKey ? SheetMusicGlyphs.Fallback.Flat : SheetMusicGlyphs.Fallback.Sharp;
         var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, Brushes.White, pixelsPerDip);
         return sign.Width * 0.85;
+    }
+
+    private static FormattedText FormattedMusicGlyph(string glyph, Typeface typeface, double emSize, Brush brush, double pixelsPerDip) =>
+        new(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, emSize, brush, pixelsPerDip);
+
+    /// <summary>
+    /// Places a SMuFL glyph the way the font registers it: the baseline lies on <paramref name="baselineY"/>
+    /// (the staff position the glyph belongs to) and the ink is centred horizontally on <paramref name="cx"/>.
+    /// </summary>
+    private static void DrawMusicGlyphCentered(
+        DrawingContext dc, string glyph, Typeface typeface, double emSize, double cx, double baselineY, Brush brush, double pixelsPerDip)
+    {
+        var text = FormattedMusicGlyph(glyph, typeface, emSize, brush, pixelsPerDip);
+        dc.DrawText(text, new Point(cx - text.Width / 2, baselineY - text.Baseline));
     }
 
     private void DrawChord(DrawingContext dc, ChordLayout layout, double spacing)
@@ -425,6 +515,9 @@ public sealed class SheetMusicControl : FrameworkElement
         // Accidentals sit to the left of the heads: sharp, flat or natural as the key signature requires
         // (staggered left when a chord has more than one).
         double pixelsPerDip = GetPixelsPerDip();
+        var glyphs = Glyphs;
+        var signFace = BravuraTypeface.Value ?? MusicTypeface;
+        double signSize = glyphs.IsMusicFont ? SheetMusicFont.EmSize(spacing) : spacing * 2.0;
         int accidentalIndex = 0;
         for (int i = 0; i < chord.Heads.Count; i++)
         {
@@ -432,15 +525,11 @@ public sealed class SheetMusicControl : FrameworkElement
             if (head.Accidental == NoteAccidental.None)
                 continue;
 
-            string glyph = head.Accidental switch
-            {
-                NoteAccidental.Sharp => SharpSign,
-                NoteAccidental.Flat => FlatSign,
-                _ => NaturalSign
-            };
-            var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MusicTypeface, spacing * 2.0, noteBrush, pixelsPerDip);
-            double signX = x - headWidth * 0.9 - sign.Width - (accidentalIndex % 2) * spacing * 0.8;
-            dc.DrawText(sign, new Point(signX, ys[i] - sign.Height / 2));
+            string glyph = glyphs.Accidental(head.Accidental);
+            var sign = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, signFace, signSize, noteBrush, pixelsPerDip);
+            double rightEdge = x - headWidth * 0.9 - (accidentalIndex % 2) * spacing * 0.8;
+            // SMuFL registration: the baseline sits at the head's staff position and the ink ends at the right edge.
+            dc.DrawText(sign, new Point(rightEdge - sign.Width, glyphs.IsMusicFont ? ys[i] - sign.Baseline : ys[i] - sign.Height / 2));
             accidentalIndex++;
         }
     }
